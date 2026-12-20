@@ -8,6 +8,7 @@ import {
   FOLLOWED_BEATS_STORAGE_KEY,
   getAnonymousFollowedBeats,
   removeBeat,
+  _setSelfHostProGetterForTests,
 } from '@/services/followed-beats';
 import { __setClerkInstanceForTests } from '@/services/clerk';
 
@@ -151,5 +152,22 @@ describe('Horizontal beats (D0 overlay + anonymous storage)', () => {
 
     const r4 = await addBeat('macro');
     expect(r4).toEqual({ ok: true, beats: ['macro'], count: 1 });
+  });
+
+  it('self-host unlock lifts the anonymous beat cap to the paid limit (DO-681 R6)', async () => {
+    __setClerkInstanceForTests(null);
+    _setSelfHostProGetterForTests(() => true);
+    try {
+      for (const id of ['energy', 'shipping', 'commodities', 'conflict', 'cyber', 'macro']) {
+        const r = await addBeat(id);
+        expect(r.ok).toBe(true);
+      }
+      expect(getAnonymousFollowedBeats()).toHaveLength(6);
+      // Re-adding an already-followed beat stays idempotent at the paid cap.
+      const re = await addBeat('energy');
+      expect(re.ok).toBe(true);
+    } finally {
+      _setSelfHostProGetterForTests(null);
+    }
   });
 });

@@ -357,6 +357,18 @@ export function isSelfHostUnlockAll(): boolean {
 }
 
 /**
+ * Self-hosted Pro-equivalent unlock for local capabilities (DO-681 R6).
+ *
+ * True when either the browser holds an unlocked desktop key or the
+ * operator flipped the unlock-all switch. Never true on the hosted site
+ * or the desktop app: both underlying signals are only set after the
+ * self-host route answers, and that route 404s everywhere else.
+ */
+export function isSelfHostProUnlocked(): boolean {
+  return isSelfHostKeyUnlocked() || isSelfHostUnlockAll();
+}
+
+/**
  * Plan family of the browser's unlocked desktop key, or null. `api` is
  * excluded: the server rejects API-kind keys as `not_desktop_key` before
  * attaching a family, so an `api` family here would be a broken invariant and

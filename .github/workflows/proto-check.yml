@@ -71,6 +71,7 @@ env:
     server/_shared/idempotency.ts
     server/_shared/internal-auth.ts
     server/_shared/mcp-internal-hmac.ts
+    server/_shared/operator-key-quota.ts
     server/_shared/pro-mcp-gate.ts
     server/_shared/pro-mcp-token.ts
     server/_shared/rate-limit.ts

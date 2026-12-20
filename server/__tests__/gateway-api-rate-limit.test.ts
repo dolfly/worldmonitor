@@ -360,6 +360,19 @@ describe("#3199 U4 — gateway per-account rate-limit wiring", () => {
     expect(checkRateLimit).toHaveBeenCalled();
   });
 
+  test("DO-684 R9 — a key configured only for MCP (mcpDay) keeps REST shadow behaviour", async () => {
+    process.env.WORLDMONITOR_VALID_KEYS = "enterprise-browser-key";
+    process.env.WORLDMONITOR_KEY_QUOTAS = '{"enterprise-browser-key":{"mcpDay":7}}';
+    delete process.env.API_RATE_LIMIT_ENFORCE; // shadow
+    checkBurst.mockResolvedValue({ ok: false, limit: 1000, reset: Date.now() + 30_000 });
+
+    const res = await makeGateway()(mixedEnterpriseRequest('wms_session'), ctx);
+    expect(res.status).toBe(200);
+    expect(checkBurst).toHaveBeenCalledWith(1000, hashKeySync('enterprise-browser-key'));
+    // A key with only mcpDay must not flip REST from shadow to enforced.
+    expect(checkRateLimit).toHaveBeenCalled();
+  });
+
   test("an existing endpoint policy still owns fallback protection during burst outage", async () => {
     process.env.API_RATE_LIMIT_ENFORCE = "true";
     endpointPolicy = true;

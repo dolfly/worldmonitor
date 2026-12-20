@@ -2631,7 +2631,10 @@ export function createDomainGateway(
           // WORLDMONITOR_VALID_KEYS (DO-684 R9). A configured key replaces the
           // legacy hardcoded burst/ceiling; an unconfigured key keeps them.
           const quota = resolveOperatorKeyQuota(enterpriseCredential);
-          enterpriseKeyQuotaConfigured = quota !== undefined;
+          // REST enforcement only switches on when a REST field is present:
+          // a key configured solely for MCP (`mcpDay`) must not flip its REST
+          // traffic from shadow to enforced at the legacy values.
+          enterpriseKeyQuotaConfigured = quota !== undefined && (quota.rpm !== undefined || quota.day !== undefined);
           perMinute = quota?.rpm ?? ENTERPRISE_API_RATE_LIMIT; // hardcoded — no entitlement row
           // A circuit-breaker ceiling, not a plan limit (high-usage-alarm.ts),
           // unless the operator pinned a per-key daily limit.

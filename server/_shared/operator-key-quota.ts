@@ -21,9 +21,11 @@
  *   - `mcpDay` MCP tool calls per UTC day (api/mcp/dispatch.ts). Default:
  *              OPERATOR_KEY_DAILY_CEILINGS.mcpUnits.
  *
- * A key that IS configured enforces its limits even while
- * `API_RATE_LIMIT_ENFORCE` is off — the operator asked for the limit, and
- * shadow mode would defeat it. A key that is NOT configured keeps today's
+ * A key whose quota carries an `rpm`/`day` field enforces its REST limits even
+ * while `API_RATE_LIMIT_ENFORCE` is off — the operator asked for the limit, and
+ * shadow mode would defeat it. Fields are honoured independently: a key listed
+ * with only `mcpDay` changes just the MCP ceiling and leaves its REST traffic
+ * on the legacy shadow behaviour. A key that is NOT configured keeps today's
  * behaviour exactly (the legacy ceilings, enforced only under the flag).
  */
 

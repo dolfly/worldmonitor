@@ -27,11 +27,20 @@ import {
   waitForConvexAuthForUser,
 } from './convex-client';
 import { hasTier } from './entitlements';
+import { isSelfHostProUnlocked as _isSelfHostProUnlocked } from './self-host-key';
 
 export const FOLLOWED_BEATS_STORAGE_KEY = 'wm-followed-beats-v1';
 export const WM_FOLLOWED_BEATS_CHANGED = 'wm-followed-beats-changed';
 
 const AUTH_WAIT_MS = 8_000;
+
+/** Self-host Pro-equivalent unlock (DO-681 R6); false by default in tests. */
+let _selfHostProGetter: () => boolean = () => _isSelfHostProUnlocked();
+
+/** Test-only: override the self-host Pro unlock signal. Pass `null` to restore. */
+export function _setSelfHostProGetterForTests(fn: (() => boolean) | null): void {
+  _selfHostProGetter = fn ?? (() => _isSelfHostProUnlocked());
+}
 
 export type FollowBeatResult =
   | { ok: true; beats: BeatId[]; count: number }
@@ -139,7 +148,7 @@ export async function addBeat(rawBeat: string): Promise<FollowBeatResult> {
     if (current.includes(beatId)) {
       return { ok: true, beats: current, count: current.length };
     }
-    const limit = hasTier(1) ? PAID_BEAT_LIMIT : FREE_TIER_BEAT_LIMIT;
+    const limit = hasTier(1) || _selfHostProGetter() ? PAID_BEAT_LIMIT : FREE_TIER_BEAT_LIMIT;
     if (current.length >= limit) {
       return { ok: false, reason: 'FREE_CAP', currentCount: current.length, limit };
     }

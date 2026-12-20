@@ -571,3 +571,36 @@ describe('followed-countries service — corrupt / wrong-shape localStorage', ()
     assert.deepEqual(getFollowed(), ['US', 'FR']);
   });
 });
+
+describe('followed-countries service — self-host Pro unlock (DO-681 R6)', () => {
+  it('serviceEntitlementState() reports pro when self-host is unlocked (no Clerk user)', () => {
+    _setDepsForTests({ selfHostProUnlocked: () => true });
+    assert.equal(serviceEntitlementState(), 'pro');
+  });
+
+  it('anonymous self-host unlock lifts the free cap: 5 countries succeed', async () => {
+    _setDepsForTests({ selfHostProUnlocked: () => true });
+    for (const c of ['US', 'GB', 'FR', 'DE', 'JP']) {
+      assert.deepEqual(await addCountry(c), { ok: true }, `add ${c}`);
+    }
+    assert.equal(getFollowed().length, 5);
+  });
+
+  it('anonymous without self-host unlock stays capped at FREE_TIER_FOLLOW_LIMIT', async () => {
+    // beforeEach already set anonymous with selfHostProUnlocked defaulting to false.
+    await addCountry('US');
+    await addCountry('FR');
+    await addCountry('DE');
+    const res = await addCountry('JP');
+    assert.equal(res.ok, false);
+    assert.equal(res.reason, 'FREE_CAP');
+    assert.equal(res.limit, FREE_TIER_FOLLOW_LIMIT);
+  });
+
+  it('selfHostProUnlocked: null restores the capped default', async () => {
+    _setDepsForTests({ selfHostProUnlocked: () => true });
+    assert.equal(serviceEntitlementState(), 'pro');
+    _setDepsForTests({ selfHostProUnlocked: null });
+    assert.equal(serviceEntitlementState(), 'free');
+  });
+});

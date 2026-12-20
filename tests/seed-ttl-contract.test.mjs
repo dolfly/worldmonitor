@@ -247,6 +247,7 @@ const UNRECORDED_WRITERS = new Set([
 
 // Seeders that never reach runSeed: they write Redis directly.
 const DIRECT_WRITERS = new Set([
+  'seed-alert-digest-local.mjs',
   'seed-aviation.mjs',
   'seed-cii-economic-stress.mjs',
   'seed-cii-structural-prior.mjs',

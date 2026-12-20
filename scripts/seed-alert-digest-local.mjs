@@ -264,12 +264,24 @@ async function main() {
     console.log(`[local-digest] pass done: sent=${sentCount} errors=${errors.length}`);
   };
 
+  // Long-running cron service: register graceful shutdown handlers so `docker
+  // stop` / SIGTERM exits cleanly instead of dying mid-pass. Also the
+  // terminal-marker contract the Railway diagnostic uses to vouch a run.
+  let interval = null;
+  const shutdown = (signal) => {
+    console.log(`[local-digest] ${signal} received — shutting down`);
+    if (interval) clearInterval(interval);
+    process.exit(0);
+  };
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
+
   await tick();
   if (RUN_ONCE) {
     process.exit(0);
   }
   console.log(`[local-digest] next pass in ${Math.round(intervalMs / 1000)}s`);
-  setInterval(tick, intervalMs);
+  interval = setInterval(tick, intervalMs);
 }
 
 main().catch((err) => {

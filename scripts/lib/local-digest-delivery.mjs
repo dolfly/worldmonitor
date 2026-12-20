@@ -96,8 +96,8 @@ function blockedLocalWebhookUrlReason(rawUrl) {
  *
  * `allowPrivate` is an explicit operator opt-out for the self-hosted service:
  * a single-tenant install's own admin may legitimately point a rule at an
- * internal webhook endpoint (e.g. `http://192.168.x.x/hook`), which the
- * hosted SSRF guard would reject. It still runs the URL-shape gate
+ * internal webhook endpoint on a private network (e.g. a LAN service), which
+ * the hosted SSRF guard would reject. It still runs the URL-shape gate
  * (`blockedLocalWebhookUrlReason`) so a metadata-host / non-http(s) URL is
  * refused even with the opt-out on.
  *

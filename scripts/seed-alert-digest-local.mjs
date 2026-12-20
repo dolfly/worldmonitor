@@ -91,7 +91,14 @@ async function generateAiSummary(stories, rule) {
   const userPrompt = `Headlines:\n${headlines}\n\nSummary:`;
   try {
     const text = await callLLM(systemPrompt, userPrompt, { maxTokens: 500, temperature: 0.3 });
-    return typeof text === 'string' && text.trim().length > 0 ? text.trim() : null;
+    if (typeof text !== 'string' || text.trim().length === 0) {
+      // callLLM returns null (never throws) when every provider is missing a
+      // key or fails; surface it at the service layer so a self-hoster can see
+      // why the digest shipped without an executive summary.
+      console.warn('[local-digest] AI summary unavailable — no LLM provider key or all providers failed');
+      return null;
+    }
+    return text.trim();
   } catch (err) {
     console.warn(`[local-digest] AI summary failed: ${err?.message ?? err}`);
     return null;

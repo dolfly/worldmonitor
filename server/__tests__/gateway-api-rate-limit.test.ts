@@ -320,6 +320,46 @@ describe("#3199 U4 — gateway per-account rate-limit wiring", () => {
     expect(checkRateLimit).toHaveBeenCalledWith(expect.any(Request), expect.any(Object), {});
   });
 
+  test("DO-684 R9 — a configured operator key uses its rpm/day and enforces without the global flag", async () => {
+    process.env.WORLDMONITOR_VALID_KEYS = "enterprise-browser-key";
+    process.env.WORLDMONITOR_KEY_QUOTAS = '{"enterprise-browser-key":{"rpm":7,"day":42}}';
+    delete process.env.API_RATE_LIMIT_ENFORCE; // shadow by default
+
+    const res = await makeGateway()(mixedEnterpriseRequest('wms_session'), ctx);
+    expect(res.status).toBe(200);
+    expect(checkBurst).toHaveBeenCalledWith(7, hashKeySync('enterprise-browser-key'));
+    expect(reserveDailyMeter).toHaveBeenCalledWith(expect.objectContaining({
+      userId: hashKeySync('enterprise-browser-key'),
+      allowance: 42,
+    }));
+    // A configured quota is enforced, so a clean burst admission governs the
+    // request and the per-IP fallback is skipped.
+    expect(checkRateLimit).not.toHaveBeenCalled();
+  });
+
+  test("DO-684 R9 — configured key burst trip is ENFORCED (429) even in shadow mode", async () => {
+    process.env.WORLDMONITOR_VALID_KEYS = "enterprise-browser-key";
+    process.env.WORLDMONITOR_KEY_QUOTAS = '{"enterprise-browser-key":{"rpm":7,"day":42}}';
+    delete process.env.API_RATE_LIMIT_ENFORCE;
+    checkBurst.mockResolvedValue({ ok: false, limit: 7, reset: Date.now() + 30_000 });
+
+    const res = await makeGateway()(mixedEnterpriseRequest('wms_session'), ctx);
+    expect(res.status).toBe(429);
+    expect(checkRateLimit).not.toHaveBeenCalled();
+  });
+
+  test("DO-684 R9 — an unconfigured operator key keeps shadow behaviour (burst trip served)", async () => {
+    process.env.WORLDMONITOR_VALID_KEYS = "enterprise-browser-key";
+    delete process.env.API_RATE_LIMIT_ENFORCE; // shadow
+    checkBurst.mockResolvedValue({ ok: false, limit: 1000, reset: Date.now() + 30_000 });
+
+    const res = await makeGateway()(mixedEnterpriseRequest('wms_session'), ctx);
+    expect(res.status).toBe(200);
+    expect(checkBurst).toHaveBeenCalledWith(1000, hashKeySync('enterprise-browser-key'));
+    // Shadow keeps the principal IP fallback active for unconfigured keys.
+    expect(checkRateLimit).toHaveBeenCalled();
+  });
+
   test("an existing endpoint policy still owns fallback protection during burst outage", async () => {
     process.env.API_RATE_LIMIT_ENFORCE = "true";
     endpointPolicy = true;

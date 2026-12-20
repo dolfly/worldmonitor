@@ -15,6 +15,7 @@ import { isAppOwnedRedisKey } from '../_redis-key-ownership.js';
 import { captureSilentError } from '../_sentry-edge.js';
 import { secondsUntilUtcMidnight } from '../../server/_shared/pro-mcp-token';
 import { OPERATOR_KEY_DAILY_CEILINGS, reportHighUsageIfCrossed } from '../../server/_shared/high-usage-alarm';
+import { resolveOperatorKeyQuota } from '../../server/_shared/operator-key-quota';
 import { hashKeySync } from '../../server/_shared/usage-identity';
 import { readAccountAllowance } from './_account-allowance';
 import { applyPerMinuteLimit, getMcpBillingVerificationDenial, runContextPreChecks, wwwAuthHeader } from './auth';
@@ -1248,7 +1249,9 @@ export async function dispatchToolsCall(
     // sold allowance, and these tools read cached data. Provider spend stays
     // fail-closed in the direct-LLM quota the downstream gateway applies.
     const principal = hashKeySync(context.apiKey);
-    const ceiling = OPERATOR_KEY_DAILY_CEILINGS.mcpUnits;
+    // Self-host operators can pin a per-key daily MCP ceiling (DO-684 R8). An
+    // unconfigured key keeps the legacy circuit breaker.
+    const ceiling = resolveOperatorKeyQuota(context.apiKey)?.mcpDay ?? OPERATOR_KEY_DAILY_CEILINGS.mcpUnits;
     const reservation = deps.redisPipeline
       ? await reserveQuota(`env_key:${principal}`, deps.redisPipeline, { allowance: 'mcp', limit: ceiling })
       : null;

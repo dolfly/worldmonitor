@@ -63,6 +63,14 @@ services:
       # keeps the built-in defaults (50/day/IP for the anonymous country-brief
       # route, 5000/day/key for operator keys).
       SELFHOST_LLM_DAILY_QUOTA: "${SELFHOST_LLM_DAILY_QUOTA:-}"
+      # Optional per-key REST/MCP quotas for operator keys listed in
+      # WORLDMONITOR_VALID_KEYS. JSON object mapping a key to optional limits:
+      #   {"key-a":{"rpm":60,"day":1000,"mcpDay":500}}
+      #   rpm = REST requests/minute (default 1000); day = REST requests/day
+      #   (default 100000); mcpDay = MCP calls/day (default 10000). A configured
+      #   key enforces its limits; unconfigured keys keep legacy behaviour.
+      # See SELF_HOSTING.md.
+      WORLDMONITOR_KEY_QUOTAS: "${WORLDMONITOR_KEY_QUOTAS:-}"
       # Set to 1 when users reach this install over HTTPS through an outer
       # TLS proxy (nginx inside the container then sees plain http), so the
       # desktop-key cookie is marked Secure.

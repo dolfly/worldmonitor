@@ -8,18 +8,18 @@ name: Publish fork Docker image
 #   v<upstream version>-<short sha>   e.g. v2.11.11-1833f3de
 #   latest                            the newest published build
 #
-# `latest` moves only on a push to main (post-merge) or an explicit manual
-# dispatch; the version tag is published on every run. CT131 pulls this image
-# instead of building from source.
+# `latest` moves only on a push to main (post-merge); the version tag is
+# published on every run. Feature-branch pushes run as the pre-merge
+# verification build (version tag only). CT131 pulls this image instead of
+# building from source.
 #
 # Unlike upstream's docker-publish*.yml this publishes a single amd64 image
 # (the CT131 deploy target is x86_64) and has no cron: the fork only needs the
-# image when a change is pushed, and manual dispatch covers repairs and the
-# pre-merge verification build.
+# image when a change is pushed, and manual dispatch covers repairs.
 
 on:
   push:
-    branches: [main]
+    branches: ['**']
   workflow_dispatch:
 
 permissions:
@@ -46,7 +46,7 @@ jobs:
           echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
 
           TAGS="ghcr.io/dolfly/worldmonitor:v${VERSION}-${SHORT_SHA}"
-          if [ "$GITHUB_REF" = "refs/heads/main" ] || [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
             TAGS="$(printf '%s\n%s' "$TAGS" 'ghcr.io/dolfly/worldmonitor:latest')"
           fi
           {

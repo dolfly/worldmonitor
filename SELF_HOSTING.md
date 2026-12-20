@@ -473,6 +473,11 @@ images keep the defaults.
 | `VITE_PMTILES_URL` | unset (OpenFreeMap tiles) | URL of your own PMTiles basemap. |
 | `VITE_SITE_ORIGIN` | `https://www.worldmonitor.app` | Origin for the dashboard shell's own entry links (canonical, og/twitter cards, hreflang, JSON-LD `@id`/`url`). Set **empty** for a self-hosted fork so those links become root-relative and resolve on whatever host serves the page; or set one fixed absolute origin. |
 
+When `VITE_SITE_ORIGIN` is set (self-hosted), the build also skips generating the
+`dashboard-<variant>.html` sibling pages — those exist only for the web
+deployment's `*.worldmonitor.app` host rewrites, which a self-hosted install
+does not serve.
+
 `api.worldmonitor.app` and `maps.worldmonitor.app` are **data sources**, not
 entry links, so they are not rewritten by `VITE_SITE_ORIGIN`:
 

@@ -61,10 +61,13 @@ export function rootUrl(origin: string): string {
   return origin === '' ? '/' : `${origin}/`;
 }
 
+// Match a preconnect <link> to the two cloud origins regardless of attribute
+// order (rel before/after href), so a harmless reorder in index.html cannot
+// silently disable the self-host cleanup.
 const API_PRECONNECT_RE =
-  /[ \t]*<link rel="preconnect" href="https:\/\/api\.worldmonitor\.app"[^>]*>\r?\n?/g;
+  /[ \t]*<link\b(?=[^>]*\brel=["']preconnect["'])(?=[^>]*\bhref=["']https:\/\/api\.worldmonitor\.app["'])[^>]*>\r?\n?/g;
 const MAPS_PRECONNECT_RE =
-  /[ \t]*<link rel="preconnect" href="https:\/\/maps\.worldmonitor\.app"[^>]*>\r?\n?/g;
+  /[ \t]*<link\b(?=[^>]*\brel=["']preconnect["'])(?=[^>]*\bhref=["']https:\/\/maps\.worldmonitor\.app["'])[^>]*>\r?\n?/g;
 
 /**
  * Rewrite the dashboard shell's entry links for a self-hosted build.

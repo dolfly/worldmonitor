@@ -123,4 +123,14 @@ describe('rewriteEntryLinks', () => {
     assert.match(out, /"urlTemplate": "https:\/\/monitor\.example\.com\/dashboard\?q=\{search_term_string\}"/);
     assert.match(out, /at https:\/\/monitor\.example\.com\/dashboard for humans and crawlers alike/);
   });
+
+  it('drops cloud preconnects even when attributes are reordered', () => {
+    const reordered = [
+      '<link href="https://api.worldmonitor.app" crossorigin="use-credentials" rel="preconnect">',
+      '<link crossorigin rel="preconnect" href="https://maps.worldmonitor.app">',
+    ].join('\n');
+    const out = rewriteEntryLinks(reordered, resolveSiteOrigin(''));
+    assert.doesNotMatch(out, /api\.worldmonitor\.app/);
+    assert.doesNotMatch(out, /maps\.worldmonitor\.app/);
+  });
 });

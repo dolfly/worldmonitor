@@ -23769,6 +23769,9 @@
           "path": "src/config/schema-graph-ids.ts"
         },
         {
+          "path": "src/config/site-origin.ts"
+        },
+        {
           "path": "src/config/variant-meta.ts"
         },
         {

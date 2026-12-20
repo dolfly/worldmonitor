@@ -482,7 +482,10 @@ URLs); **a fixed absolute origin** pins them all to one host. The same build
 argument feeds both the `vite build` and the `build:crawlable-corpus` steps
 (the Dockerfile declares `ARG VITE_SITE_ORIGIN` before both), so a self-hosted
 fork never emits a corpus page whose "Open … on the live map" CTA or canonical
-points back at the public site.
+points back at the public site. A self-hosted build (`empty` or `custom`) also
+drops the upstream Umami analytics script from the generated corpus pages — its
+endpoint (`abacus.worldmonitor.app`) and `data-domains` list name the public
+host, and a private instance should not send its visitors there.
 
 When `VITE_SITE_ORIGIN` is set (self-hosted), the build also skips generating the
 `dashboard-<variant>.html` sibling pages — those exist only for the web

@@ -41,9 +41,9 @@ COPY . .
 # Entry-link origin for the dashboard shell AND the crawlable corpus. Unset
 # (production) keeps the upstream public canonical https://www.worldmonitor.app;
 # set to "" for a self-hosted fork (root-relative entry links), or to a fixed
-# absolute origin. Declared before the corpus build so build:crawlable-corpus
-# and vite build resolve the same origin from the one build arg. See
-# SELF_HOSTING.md "Privacy switches" and src/config/site-origin.ts.
+# absolute origin. Declared before the corpus step so the two build commands
+# below read the same origin from this one argument. See SELF_HOSTING.md
+# "Privacy switches" and src/config/site-origin.ts.
 ARG VITE_SITE_ORIGIN=https://www.worldmonitor.app
 
 # The crawlable-corpus step runs the source-attribution drift gate against

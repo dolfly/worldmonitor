@@ -788,6 +788,26 @@ function absoluteUrl(baseUrl, pathname) {
   return `${normalizeBaseUrl(baseUrl)}${pathname}`;
 }
 
+/**
+ * Rewrite the public worldmonitor.app origins in a rendered corpus page.
+ *
+ * The corpus URL builders (`absoluteUrl`, the org/license/website resolvers)
+ * already follow `baseUrl`, but several section builders (research, accuracy,
+ * use-cases, comparison) carry mirror copies of the public Organization /
+ * WebSite / license identifiers and a few hand-written product URLs. Rather than
+ * thread `baseUrl` through every one, the shared shell rewrites the finished
+ * page once: production returns it byte-for-byte unchanged; relative / custom
+ * modes replace the two public origins with the configured origin (empty →
+ * root-relative), exactly like `rewriteEntryLinks` does for the dashboard.
+ */
+function rewriteCorpusEntryLinks(html, baseUrl) {
+  const origin = normalizeBaseUrl(baseUrl);
+  if (origin === DEFAULT_BASE_URL) return html;
+  return html
+    .split('https://www.worldmonitor.app').join(origin)
+    .split('https://worldmonitor.app').join(origin);
+}
+
 // The dashboard view each audience hub hands off to, with that job's layers on.
 // Layer keys must exist in src/config/map-layer-definitions.ts (the corpus test checks).
 const HUB_DASHBOARD_VIEWS = {
@@ -2620,6 +2640,10 @@ function pageDocument({
 }) {
   const canonical = absoluteUrl(baseUrl, path);
   const pageImage = imageObjectLd(baseUrl, ogImage, ogImageAlt);
+  // A self-hosted build must not load the upstream analytics endpoint, and its
+  // `data-domains` list names the public host. Drop the tag in relative/custom
+  // mode (production keeps it byte-for-byte, mirroring VITE_ANALYTICS_ENABLED).
+  const umamiTag = normalizeBaseUrl(baseUrl) === DEFAULT_BASE_URL ? UMAMI_SCRIPT_TAG : '';
   // Allow a single JSON-LD object or an array of sibling graphs (e.g. WebPage
   // + FAQPage + ItemList for AI-extractable use-case workflows — #7381).
   // Attach ImageObject to page-shaped graphs so multimodal crawlers see a
@@ -2661,7 +2685,7 @@ function pageDocument({
   // replacement. /docs/algorithms is the scoring-rules page the text names and
   // answers 200. /docs/about and /docs/corrections were probed at 200.
   const renderedByline = '<p class="byline">Compiled and maintained by the <a href="/docs/about">World Monitor research team</a>. Scoring rules and coverage limits are published in the <a href="/docs/algorithms">methodology documentation</a>; published revisions are recorded in the <a href="/docs/corrections">corrections log</a>.</p>';
-  return `<!doctype html>
+  const renderedHtml = `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8">
@@ -2791,10 +2815,11 @@ ${mainHtml}${searchLinks ? `\n${searchLinks}` : ''}
     <footer>${renderedByline}${renderedFooter}</footer>
     ${scriptSrcs.map((src) => `<script type="module" nonce="wm-static-bootstrap" src="${escapeHtml(src)}"></script>`).join('\n    ')}
     ${inlineScript ? `<script nonce="wm-static-bootstrap">${inlineScript}</script>` : ''}
-    ${UMAMI_SCRIPT_TAG}
+    ${umamiTag}
   </body>
 </html>
 `;
+  return rewriteCorpusEntryLinks(renderedHtml, baseUrl);
 }
 
 function ciiMovementProperties(change24h, propertyName) {

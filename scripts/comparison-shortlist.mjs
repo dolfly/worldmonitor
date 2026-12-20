@@ -12,6 +12,13 @@ import { readFileSync } from 'node:fs';
 import { ORGANIZATION_ID, PERSON_ID, SOFTWARE_SHARED_PROPERTIES } from '../src/config/schema-graph-ids.ts';
 import { computeStats } from './docs-stats.mjs';
 
+// Resolve a root-relative path against the corpus base URL. `new URL(path,
+// baseUrl)` throws on an empty base (the self-hosted fork's "relative" origin,
+// `VITE_SITE_ORIGIN=`), in which case the root-relative path IS the URL.
+function resolveUrl(path, baseUrl) {
+  return baseUrl ? new URL(path, baseUrl).href : path;
+}
+
 export const SHORTLIST_LAYOUT = 'shortlist';
 export const UNPUBLISHED_PRICE_CELLS = ['Enterprise-negotiated (undisclosed)', 'Not published', 'Contact sales'];
 export const USE_CASE_COLUMNS = ['Use case', 'Recommended', 'Why', 'Runner-up'];
@@ -825,12 +832,12 @@ function renderByline(page, lastmod, escapeHtml) {
 }
 
 export function shortlistJsonLd(page, { baseUrl, lastmod, faqPageLd }) {
-  const pageUrl = new URL(page.path, baseUrl).href;
+  const pageUrl = resolveUrl(page.path, baseUrl);
   const author = {
     '@type': 'Person',
     '@id': page.author.id,
     name: page.author.name,
-    url: new URL(page.author.path, baseUrl).href,
+    url: resolveUrl(page.author.path, baseUrl),
   };
   const listItem = (entry, index) => {
     const offers = entry.pricing.offers;
@@ -851,7 +858,7 @@ export function shortlistJsonLd(page, { baseUrl, lastmod, faqPageLd }) {
       inLanguage: 'en-US',
       datePublished: page.datePublished,
       dateModified: lastmod,
-      isPartOf: { '@id': new URL('/#website', baseUrl).href },
+      isPartOf: { '@id': resolveUrl('/#website', baseUrl) },
       breadcrumb: { '@id': `${pageUrl}#breadcrumb` },
       mainEntity: { '@id': `${pageUrl}#article` },
       author,
@@ -870,7 +877,7 @@ export function shortlistJsonLd(page, { baseUrl, lastmod, faqPageLd }) {
       author,
       publisher: { '@id': ORGANIZATION_ID },
       mainEntityOfPage: { '@id': `${pageUrl}#webpage` },
-      image: new URL('/favico/og-image.png', baseUrl).href,
+      image: resolveUrl('/favico/og-image.png', baseUrl),
     },
     {
       '@context': 'https://schema.org',

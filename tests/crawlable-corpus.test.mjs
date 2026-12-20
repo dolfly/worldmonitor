@@ -9287,3 +9287,56 @@ describe('crisis tracker editorial (#8605)', () => {
     }
   });
 });
+
+describe('self-hosted corpus origin (DO-676)', () => {
+  let relativeOutDir;
+  let relativeCorpus;
+  after(() => {
+    if (relativeOutDir) rmSync(relativeOutDir, { recursive: true, force: true });
+  });
+
+  const relativeBuild = () => {
+    relativeCorpus ??= (async () => {
+      relativeOutDir = mkdtempSync(join(tmpdir(), 'wm-crawlable-corpus-relative-'));
+      const manifest = await buildCorpus({
+        rootDir: repoRoot,
+        outDir: relativeOutDir,
+        baseUrl: '',
+      });
+      return { outDir: relativeOutDir, manifest };
+    })();
+    return relativeCorpus;
+  };
+
+  function htmlFiles(dir, acc = []) {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) htmlFiles(full, acc);
+      else if (entry.name.endsWith('.html')) acc.push(full);
+    }
+    return acc;
+  }
+
+  it('writes every generated HTML page with no public www.worldmonitor.app address', async () => {
+    const { outDir } = await relativeBuild();
+
+    const files = htmlFiles(outDir);
+    assert.ok(files.length >= 198, `expected the full country corpus, got ${files.length} HTML files`);
+    const offenders = files
+      .filter((file) => readFileSync(file, 'utf8').includes('www.worldmonitor.app'))
+      .map((file) => file.slice(outDir.length + 1));
+    assert.deepEqual(offenders, [], 'every self-hosted corpus page must not reference the public site');
+
+    const hub = read(outDir, 'countries/index.html');
+    // The hub CTA ("Open country risk on the live map →") resolves root-relative.
+    assert.match(hub, /href="\/dashboard\?layers=ciiChoropleth/);
+    assert.doesNotMatch(hub, /abacus\.worldmonitor\.app/, 'the self-hosted hub must not load the upstream analytics script');
+  });
+
+  it('publishes the empty base in the manifest (relative mode is not collapsed to production)', async () => {
+    // normalizeBaseUrl must keep the empty-string base as "" (the `??` fix),
+    // not fall back to https://www.worldmonitor.app via the old `||`.
+    const { manifest } = await relativeBuild();
+    assert.equal(manifest.baseUrl, '');
+  });
+});

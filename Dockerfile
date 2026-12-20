@@ -38,6 +38,14 @@ RUN npm exec -c 'node scripts/install-nested-deps.mjs pro-test'
 # Copy full source
 COPY . .
 
+# Entry-link origin for the dashboard shell AND the crawlable corpus. Unset
+# (production) keeps the upstream public canonical https://www.worldmonitor.app;
+# set to "" for a self-hosted fork (root-relative entry links), or to a fixed
+# absolute origin. Declared before the corpus step so the two build commands
+# below read the same origin from this one argument. See SELF_HOSTING.md
+# "Privacy switches" and src/config/site-origin.ts.
+ARG VITE_SITE_ORIGIN=https://www.worldmonitor.app
+
 # The crawlable-corpus step runs the source-attribution drift gate against
 # scripts/, server/, api/, and src/. generate-inventory-facts and
 # build-handlers write untracked .js into those same roots, so the gate must

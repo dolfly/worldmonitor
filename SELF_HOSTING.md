@@ -471,6 +471,38 @@ images keep the defaults.
 | `VITE_LIVE_MEDIA_PANELS_ENABLED` | `true` | `false` ships Live News and Live Webcams turned off. A visitor can still turn them on in Settings, and a browser that already saved its panel layout keeps it. |
 | `VITE_COUNTRY_OVERRIDES_URL` | `https://maps.worldmonitor.app/country-boundary-overrides.geojson` | `/data/country-boundary-overrides.geojson` serves the copy bundled in the image from your own origin. |
 | `VITE_PMTILES_URL` | unset (OpenFreeMap tiles) | URL of your own PMTiles basemap. |
+| `VITE_SITE_ORIGIN` | `https://www.worldmonitor.app` | Origin for the site's own entry links across three surfaces: the dashboard shell (`src/config/site-origin.ts` → `vite.config.ts`), the runtime-hydrated meta tags (`src/services/meta-tags.ts`), and the crawlable corpus pages (`scripts/build-crawlable-corpus.mjs`). Set **empty** for a self-hosted fork so those links become root-relative and resolve on whatever host serves the page; or set one fixed absolute origin. |
+
+`VITE_SITE_ORIGIN` is a three-state switch, shared by all three surfaces through
+`src/config/site-origin.ts`: **unset** keeps the upstream public build
+byte-for-byte (`https://www.worldmonitor.app`); **empty** makes every entry
+link root-relative (canonical, `og:url`/`twitter:url`, `og:image`/`twitter:image`,
+hreflang, JSON-LD `@id`/`url`/breadcrumb, corpus CTA and dataset download
+URLs); **a fixed absolute origin** pins them all to one host. The same build
+argument feeds both the `vite build` and the `build:crawlable-corpus` steps
+(the Dockerfile declares `ARG VITE_SITE_ORIGIN` before both), so a self-hosted
+fork never emits a corpus page whose "Open … on the live map" CTA or canonical
+points back at the public site. A self-hosted build (`empty` or `custom`) also
+drops the upstream Umami analytics script from the generated corpus pages — its
+endpoint (`abacus.worldmonitor.app`) and `data-domains` list name the public
+host, and a private instance should not send its visitors there.
+
+When `VITE_SITE_ORIGIN` is set (self-hosted), the build also skips generating the
+`dashboard-<variant>.html` sibling pages — those exist only for the web
+deployment's `*.worldmonitor.app` host rewrites, which a self-hosted install
+does not serve.
+
+`api.worldmonitor.app` and `maps.worldmonitor.app` are **data sources**, not
+entry links, so they are not rewritten by `VITE_SITE_ORIGIN`:
+
+- `api.worldmonitor.app` is the cloud API. The runtime already keeps `/api/*`
+  same-origin on any host that is not a `*.worldmonitor.app` host
+  (`src/services/runtime.ts`), so a self-hosted install never calls it; the
+  build drops the head `preconnect` to it when `VITE_SITE_ORIGIN` is set.
+- `maps.worldmonitor.app` serves country-boundary overrides. Point
+  `VITE_COUNTRY_OVERRIDES_URL` at your own copy to move it same-origin; until
+  then the dashboard still reads the public map-data host and only the
+  `preconnect` hint is dropped.
 
 Put them in `.env` and build: `docker compose up -d --build`. Compose passes
 them to the `Dockerfile` as build arguments. With plain Docker, pass each one

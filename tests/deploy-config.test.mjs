@@ -553,6 +553,16 @@ describe('open data under /data/v1', () => {
     assert.match(block, /add_header Access-Control-Allow-Origin "\*" always;/);
     assert.match(nginxLocation('/data/'), /add_header Cache-Control "public, max-age=31536000, immutable";/);
   });
+
+  it('keeps nginx-generated redirects relative so the internal port never leaks into Location headers', () => {
+    // The sidecar listens on 8080 internally and is normally fronted by a
+    // reverse proxy/CDN that terminates TLS on the public port. An absolute
+    // directory redirect (try_files $uri/ → 301) would otherwise emit
+    // `Location: http://<host>:8080/<path>/`, bouncing the user off-site.
+    assert.match(dockerNginxSource, /absolute_redirect off;/);
+    const frontendTemplate = readFileSync(resolve(__dirname, '../docker/nginx.conf.template'), 'utf-8');
+    assert.match(frontendTemplate, /absolute_redirect off;/);
+  });
 });
 
 describe('self-host installer at /install.sh', () => {
@@ -5637,8 +5647,8 @@ describe('variant subdomain dashboard SEO (#4996)', () => {
   it('vite build emits the variant dashboard files the rewrites point at (web full build only)', () => {
     assert.match(
       viteConfigSource,
-      /!isDesktopBuild && activeVariant === 'full' && variantDashboardHtmlPlugin\(\)/,
-      'variantDashboardHtmlPlugin must be registered for web full builds'
+      /!isDesktopBuild && activeVariant === 'full' && siteOrigin\.mode === 'production' && variantDashboardHtmlPlugin\(\)/,
+      'variantDashboardHtmlPlugin must be registered for web full production builds (self-hosted builds skip variant subdomain pages)'
     );
   });
 });

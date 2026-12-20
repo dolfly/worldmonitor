@@ -16,6 +16,7 @@ declare const __CLERK_JS_VERSION__: string;
 
 interface ImportMetaEnv {
   readonly VITE_SENTRY_DSN?: string;
+  readonly VITE_SITE_ORIGIN?: string;
   readonly VITE_WS_API_URL?: string;
 }
 

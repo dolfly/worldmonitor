@@ -3,19 +3,53 @@
 
 const HANDOFF_UMAMI_EVENT = 'corpus-product-cta-click';
 
+/**
+ * Add tracked attribution params to a root-relative `targetPath`.
+ *
+ * With an absolute `baseUrl` this is exactly the existing `new URL(targetPath,
+ * baseUrl)` + `searchParams.set` behavior, so the production corpus output stays
+ * byte-for-byte identical. With an empty `baseUrl` (relative / same-origin mode
+ * from `VITE_SITE_ORIGIN=`) `new URL` throws on a relative base, so the query is
+ * composed from the raw path instead — the same root-relative URL a visitor
+ * follows, with the same UTM params.
+ */
+function appendAttribution(targetPath, baseUrl, params) {
+  if (baseUrl) {
+    const url = new URL(targetPath, baseUrl);
+    for (const [key, value] of Object.entries(params)) {
+      url.searchParams.set(key, value);
+    }
+    return url.toString();
+  }
+
+  const hashIndex = targetPath.indexOf('#');
+  const fragment = hashIndex === -1 ? '' : targetPath.slice(hashIndex);
+  const pathAndQuery = hashIndex === -1 ? targetPath : targetPath.slice(0, hashIndex);
+  const queryIndex = pathAndQuery.indexOf('?');
+  const path = queryIndex === -1 ? pathAndQuery : pathAndQuery.slice(0, queryIndex);
+  const search = new URLSearchParams(queryIndex === -1 ? '' : pathAndQuery.slice(queryIndex + 1));
+  for (const [key, value] of Object.entries(params)) {
+    search.set(key, value);
+  }
+  const query = search.toString();
+  return `${path}${query ? `?${query}` : ''}${fragment}`;
+}
+
 export function withCorpusContentAttribution(
   baseUrl,
   targetPath,
   { source, campaign, destination, placement },
 ) {
-  const url = new URL(targetPath, baseUrl);
-  url.searchParams.set('wm_content_source', source);
-  url.searchParams.set('wm_content_medium', 'owned-content');
-  url.searchParams.set('wm_content_campaign', campaign);
-  url.searchParams.set('wm_content_destination', destination);
-  url.searchParams.set('wm_content_placement', placement);
-  return url.toString();
+  return appendAttribution(targetPath, baseUrl, {
+    wm_content_source: source,
+    wm_content_medium: 'owned-content',
+    wm_content_campaign: campaign,
+    wm_content_destination: destination,
+    wm_content_placement: placement,
+  });
 }
+
+export { appendAttribution };
 
 export function corpusHandoffAttributes(
   { source, campaign, destination, placement },

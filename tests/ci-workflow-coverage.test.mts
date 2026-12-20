@@ -3350,6 +3350,45 @@ describe('docker-publish conditions', () => {
     assert.equal(publishing?.with?.tags, '${{ steps.meta.outputs.tags }}');
   });
 
+  it('publishes a fork to its own namespace and double-tags each main build v<version>-<sha> + latest', () => {
+    const selfHosted = YAML.parse(read(resolve(workflowsDir, 'docker-publish-self-hosted.yml')));
+    const job = Object.values(selfHosted.jobs).find((candidate: any) =>
+      candidate.strategy?.matrix?.include?.some((leg: { dockerfile?: string }) => leg.dockerfile === 'Dockerfile'),
+    ) as { steps: Array<{ id?: string; name?: string; if?: string; with?: Record<string, unknown> }> };
+
+    const meta = job.steps.find((step) => step.id === 'meta');
+    assert.ok(meta, 'docker-publish-self-hosted.yml must keep the metadata-action step id `meta`');
+    assert.equal(meta?.with?.images, 'ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}');
+
+    const compute = job.steps.find((step) => step.name === 'Compute the fork release tag');
+    assert.ok(compute, 'docker-publish-self-hosted.yml must compute the fork release tag');
+    assert.equal(compute.if, "github.repository != 'koala73/worldmonitor'");
+
+    const enables = new Map<string, string>();
+    for (const line of String(meta?.with?.tags).split('\n')) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      const enable = trimmed.match(/enable=\$\{\{(.+?)\}\}/);
+      enables.set(trimmed, enable ? enable[1] : 'true');
+    }
+
+    const forkTag = [...enables.entries()].find(([key]) => key.startsWith('type=raw,value=${{ env.FORK_TAG }}'));
+    assert.ok(forkTag, 'the fork tag entry must name env.FORK_TAG');
+    const forkLatest = [...enables.entries()].find(
+      ([key]) => key === 'type=raw,value=latest,enable=${{ github.ref == \'refs/heads/main\' && github.repository != \'koala73/worldmonitor\' }}',
+    );
+    assert.ok(forkLatest, 'the fork must move latest on its main pushes');
+
+    for (const [repository, expected] of [
+      ['dolfly/worldmonitor', true],
+      ['koala73/worldmonitor', false],
+    ] as [string, boolean][]) {
+      const context = { github: { ref: 'refs/heads/main', repository } };
+      assert.equal(evaluateExpression(forkTag[1], context), expected, `FORK_TAG on ${repository}`);
+      assert.equal(evaluateExpression(forkLatest[1], context), expected, `fork latest on ${repository}`);
+    }
+  });
+
   it('keeps the triggers the ARCHITECTURE row promises', () => {
     const on = dockerPublish.on as { release?: { types?: string[] }; schedule?: { cron: string }[]; workflow_dispatch?: unknown };
     assert.deepEqual(on.release?.types, ['published']);

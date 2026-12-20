@@ -162,7 +162,7 @@ jobs:
           # created/revision pair has to be readable there too.
           DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest,index
         with:
-          images: ghcr.io/koala73/worldmonitor
+          images: ghcr.io/${{ github.repository_owner }}/worldmonitor
           # `latest=auto` is the default, and it appends `latest` on its own
           # whenever a semver tag resolves. That would put `latest` on any tag
           # ref, a pre-release included. Turning it off makes the `type=raw`

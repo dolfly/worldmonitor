@@ -113,6 +113,17 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
+      # A fork publishes to its own GHCR namespace with a tag naming the
+      # upstream version it was forked from, plus :latest (the deployment's
+      # double-tag convention). Upstream keeps its semver / `sha-` / `main`
+      # tags untouched.
+      - name: Compute the fork release tag
+        if: github.repository != 'koala73/worldmonitor'
+        run: |
+          VERSION="$(grep -m1 '"version"' package.json | sed -E 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/')"
+          SHORT_SHA="$(git rev-parse --short=7 HEAD)"
+          echo "FORK_TAG=v${VERSION}-${SHORT_SHA}" >> "$GITHUB_ENV"
+
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: matrix.image == 'worldmonitor-selfhosted'
         with:
@@ -152,20 +163,24 @@ jobs:
         env:
           DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest,index
         with:
-          images: ghcr.io/koala73/${{ matrix.image }}
+          images: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
           # `latest=auto` would append `latest` to any semver tag, a pre-release
           # included; turning it off leaves the `latest` rule below as the one
           # place it is decided.
           flavor: latest=false
           # `latest` follows a non-prerelease v* tag, whether it arrives as a
           # release event or as the dispatch build-desktop.yml sends. `main`
-          # follows main and nothing else.
+          # follows main and nothing else. A fork additionally tags each main
+          # build `v<upstream-version>-<short-sha>` + `latest` so a deployment
+          # can pin a build or follow the newest fork image.
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-') }}
             type=raw,value=main,enable=${{ github.ref == 'refs/heads/main' }}
             type=sha,prefix=sha-
+            type=raw,value=${{ env.FORK_TAG }},enable=${{ github.ref == 'refs/heads/main' && github.repository != 'koala73/worldmonitor' }}
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' && github.repository != 'koala73/worldmonitor' }}
 
       # The docker exporter does not support attestations, hence provenance and
       # sbom off here; the published build below sets both.

@@ -26,6 +26,7 @@ import {
   renderVariantDashboardHtml,
   variantDashboardFileName,
 } from './src/config/variant-dashboard-html';
+import { resolveSiteOrigin, rewriteEntryLinks, type ResolvedSiteOrigin } from './src/config/site-origin';
 // Single source of truth for the RSS proxy allowlist — the dev-server proxy
 // below reuses the SAME www-tolerant predicate the Edge handler enforces
 // (api/rss-proxy.js) so dev and prod agree on allow/deny. Previously a
@@ -369,6 +370,22 @@ function htmlVariantPlugin(activeMeta: VariantMeta, activeVariant: string, isDes
       }
 
       return result;
+    },
+  };
+}
+
+// Rewrite the dashboard shell's own entry links (canonical, og/twitter cards,
+// hreflang, JSON-LD @id/url/screenshot/breadcrumb, and the SEO prose) for a
+// self-hosted build. See src/config/site-origin.ts for the VITE_SITE_ORIGIN
+// contract and why only the dashboard entry is touched. Runs after
+// htmlVariantPlugin in the plugins array so its transform sees the final
+// variant-stamped head.
+function siteOriginRewritePlugin(siteOrigin: ResolvedSiteOrigin): Plugin {
+  return {
+    name: 'wm-site-origin',
+    transformIndexHtml(html, ctx) {
+      if (basename(ctx.filename) !== 'index.html') return html;
+      return rewriteEntryLinks(html, siteOrigin);
     },
   };
 }
@@ -1124,6 +1141,7 @@ export default defineConfig(({ mode, command }) => {
   const isDesktopBuild = process.env.VITE_DESKTOP_RUNTIME === '1';
   const activeVariant = process.env.VITE_VARIANT || 'full';
   const activeMeta = VARIANT_META[activeVariant] || VARIANT_META.full;
+  const siteOrigin = resolveSiteOrigin(process.env.VITE_SITE_ORIGIN);
   // Production deploys never publish maps; see shared/source-map-policy.ts.
   const emitPublicSourceMaps = shouldEmitPublicSourceMaps(process.env);
   // Sentry source-map upload. Gated on the token so a build without it (local,
@@ -1222,6 +1240,7 @@ export default defineConfig(({ mode, command }) => {
         },
       },
       htmlVariantPlugin(activeMeta, activeVariant, isDesktopBuild),
+      siteOriginRewritePlugin(siteOrigin),
       ...(skewDeploymentId ? [createVercelSkewProtectionPlugin(skewDeploymentId)] : []),
       firstPartyChunkManifestPlugin(),
       dashboardPrecache.plugin,
@@ -1230,7 +1249,7 @@ export default defineConfig(({ mode, command }) => {
       // Variant subdomain SEO pages only make sense on the web deployment,
       // which is always the 'full' build (variant selection is runtime by
       // hostname). Desktop and dedicated VITE_VARIANT builds skip it.
-      !isDesktopBuild && activeVariant === 'full' && variantDashboardHtmlPlugin(),
+      !isDesktopBuild && activeVariant === 'full' && siteOrigin.mode === 'production' && variantDashboardHtmlPlugin(),
       webMcpDevSecurityHeadersPlugin(),
       polymarketPlugin(),
       rssProxyPlugin(),

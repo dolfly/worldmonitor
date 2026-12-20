@@ -471,6 +471,19 @@ images keep the defaults.
 | `VITE_LIVE_MEDIA_PANELS_ENABLED` | `true` | `false` ships Live News and Live Webcams turned off. A visitor can still turn them on in Settings, and a browser that already saved its panel layout keeps it. |
 | `VITE_COUNTRY_OVERRIDES_URL` | `https://maps.worldmonitor.app/country-boundary-overrides.geojson` | `/data/country-boundary-overrides.geojson` serves the copy bundled in the image from your own origin. |
 | `VITE_PMTILES_URL` | unset (OpenFreeMap tiles) | URL of your own PMTiles basemap. |
+| `VITE_SITE_ORIGIN` | `https://www.worldmonitor.app` | Origin for the dashboard shell's own entry links (canonical, og/twitter cards, hreflang, JSON-LD `@id`/`url`). Set **empty** for a self-hosted fork so those links become root-relative and resolve on whatever host serves the page; or set one fixed absolute origin. |
+
+`api.worldmonitor.app` and `maps.worldmonitor.app` are **data sources**, not
+entry links, so they are not rewritten by `VITE_SITE_ORIGIN`:
+
+- `api.worldmonitor.app` is the cloud API. The runtime already keeps `/api/*`
+  same-origin on any host that is not a `*.worldmonitor.app` host
+  (`src/services/runtime.ts`), so a self-hosted install never calls it; the
+  build drops the head `preconnect` to it when `VITE_SITE_ORIGIN` is set.
+- `maps.worldmonitor.app` serves country-boundary overrides. Point
+  `VITE_COUNTRY_OVERRIDES_URL` at your own copy to move it same-origin; until
+  then the dashboard still reads the public map-data host and only the
+  `preconnect` hint is dropped.
 
 Put them in `.env` and build: `docker compose up -d --build`. Compose passes
 them to the `Dockerfile` as build arguments. With plain Docker, pass each one

@@ -68,6 +68,7 @@ import {
 } from '@/config/feeds-meta';
 import { resolveNewsCategories, enabledNewsCategoryKeys } from '@/config/feed-resolution';
 import { VARIANT_META } from '@/config/variant-meta';
+import { isLocalDevHost, isProductionWebHost } from '@/config/variant-switcher';
 import { isDesktopRuntime } from '@/services/runtime';
 import {
   getMissionPreset,
@@ -1155,7 +1156,7 @@ export class EventHandlerManager implements AppModule {
     };
     document.addEventListener('keydown', this.boundUndoHandler);
 
-    const isLocalDev = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    const isLocalDev = isLocalDevHost(location.hostname);
     this.ctx.container.querySelectorAll<HTMLAnchorElement>('.variant-option').forEach(link => {
       link.addEventListener('click', (e) => {
         const variant = link.dataset.variant;
@@ -2798,6 +2799,11 @@ export class EventHandlerManager implements AppModule {
       return 'blocked';
     }
 
+    // Self-hosted (and any non-production) web host has no
+    // <variant>.worldmonitor.app subdomains. VARIANT_META's absolute upstream
+    // URL would leave the site, so keep the dashboard in-page instead.
+    if (!isProductionWebHost(window.location.hostname)) return 'blocked';
+
     const target = options.href || VARIANT_META[variant]?.url;
     if (!target) return 'blocked';
     try {
@@ -2818,7 +2824,7 @@ export class EventHandlerManager implements AppModule {
       `.variant-option[data-variant="${variant}"]`,
     );
     if (!link) return 'unavailable';
-    const isLocalDev = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    const isLocalDev = isLocalDevHost(location.hostname);
     return this.navigateToVariant(variant, {
       href: link.href,
       isLocalDev,

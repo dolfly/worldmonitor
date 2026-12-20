@@ -49,6 +49,18 @@ test('the build-arg emitted by the fork workflow is declared as an ARG in the Do
   );
 });
 
+test('the build-arg is declared before the crawlable corpus build too', () => {
+  const name = argNameFromWorkflow();
+  const argLine = dockerfile.split('\n').findIndex((line) => line.startsWith(`ARG ${name}=`));
+  const corpusBuildLine = dockerfile.split('\n').findIndex((line) => line.includes('build:crawlable-corpus'));
+  assert.notEqual(argLine, -1, `Dockerfile must declare ARG ${name}`);
+  assert.notEqual(corpusBuildLine, -1, 'Dockerfile must run build:crawlable-corpus');
+  assert.ok(
+    argLine < corpusBuildLine,
+    `ARG ${name} must be declared before build:crawlable-corpus so the corpus resolves the same origin`
+  );
+});
+
 test('the build-arg emitted by the fork workflow is the env var vite.config.ts resolves', () => {
   const name = argNameFromWorkflow();
   assert.ok(

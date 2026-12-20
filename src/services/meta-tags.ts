@@ -1,5 +1,6 @@
 import { SITE_VARIANT } from '@/config/variant';
 import { VARIANT_META } from '@/config/variant-meta';
+import { entryUrl, resolveSiteOrigin } from '@/config/site-origin';
 import { getCanonicalApiOrigin } from '@/services/runtime';
 
 interface StoryMeta {
@@ -12,10 +13,38 @@ interface StoryMeta {
 }
 
 const variantMeta = VARIANT_META[SITE_VARIANT] ?? VARIANT_META.full;
-const CANONICAL_URL = variantMeta.url;
-const PUBLIC_ORIGIN = new URL(variantMeta.url).origin;
+
+/**
+ * Resolve the runtime meta entry URLs (canonical / og:url / twitter:url, plus
+ * the `og:image` / `twitter:image` default) under the same three-state origin
+ * contract as the build-time entry-link rewrite (src/config/site-origin.ts):
+ * unset = production (the public absolute URL, byte-for-byte unchanged),
+ * "" = root-relative against whatever host serves the page, custom = one fixed
+ * absolute origin. Exported so the node:test suite can exercise all three
+ * states without Vite's `import.meta.env` machinery.
+ */
+export function resolveMetaEntryUrls(rawSiteOrigin: string | undefined): {
+  canonicalUrl: string;
+  defaultImage: string;
+} {
+  const siteOrigin = resolveSiteOrigin(rawSiteOrigin);
+  const canonicalPath = new URL(variantMeta.url).pathname;
+  const canonicalUrl = siteOrigin.mode === 'production' ? variantMeta.url : entryUrl(siteOrigin.origin, canonicalPath);
+  const publicOrigin = siteOrigin.mode === 'production' ? new URL(variantMeta.url).origin : siteOrigin.origin;
+  return {
+    canonicalUrl,
+    defaultImage: `${publicOrigin}/favico/${SITE_VARIANT === 'full' ? '' : SITE_VARIANT + '/'}og-image.png`,
+  };
+}
+
+// `meta-tags.ts` hydrates the document AFTER the server-rendered HTML, so it
+// must resolve the same origin instead of re-asserting the hardcoded public
+// URL (#DO-676). The `typeof` guard keeps the node:test runner (no Vite
+// `import.meta.env`) on the production path.
+const { canonicalUrl: CANONICAL_URL, defaultImage: DEFAULT_IMAGE } = resolveMetaEntryUrls(
+  typeof import.meta.env !== 'undefined' ? import.meta.env.VITE_SITE_ORIGIN : undefined,
+);
 const API_ORIGIN = getCanonicalApiOrigin();
-const DEFAULT_IMAGE = `${PUBLIC_ORIGIN}/favico/${SITE_VARIANT === 'full' ? '' : SITE_VARIANT + '/'}og-image.png`;
 
 export function updateMetaTagsForStory(meta: StoryMeta): void {
   const { countryCode, countryName, ciiScore, ciiLevel, trend, type } = meta;

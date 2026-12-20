@@ -38,6 +38,14 @@ RUN npm exec -c 'node scripts/install-nested-deps.mjs pro-test'
 # Copy full source
 COPY . .
 
+# Entry-link origin for the dashboard shell AND the crawlable corpus. Unset
+# (production) keeps the upstream public canonical https://www.worldmonitor.app;
+# set to "" for a self-hosted fork (root-relative entry links), or to a fixed
+# absolute origin. Declared before the corpus build so build:crawlable-corpus
+# and vite build resolve the same origin from the one build arg. See
+# SELF_HOSTING.md "Privacy switches" and src/config/site-origin.ts.
+ARG VITE_SITE_ORIGIN=https://www.worldmonitor.app
+
 # The crawlable-corpus step runs the source-attribution drift gate against
 # scripts/, server/, api/, and src/. generate-inventory-facts and
 # build-handlers write untracked .js into those same roots, so the gate must
@@ -68,11 +76,6 @@ ARG VITE_ANALYTICS_ENABLED=true
 ARG VITE_LIVE_MEDIA_PANELS_ENABLED=true
 ARG VITE_COUNTRY_OVERRIDES_URL
 ARG VITE_PMTILES_URL
-# Entry-link origin for the dashboard shell. Unset (production) keeps the
-# upstream public canonical https://www.worldmonitor.app; set to "" for a
-# self-hosted fork (root-relative entry links), or to a fixed absolute origin.
-# See SELF_HOSTING.md "Privacy switches" and src/config/site-origin.ts.
-ARG VITE_SITE_ORIGIN=https://www.worldmonitor.app
 RUN npm run build:pro
 
 # Build the Vite frontend (outputs to dist/)

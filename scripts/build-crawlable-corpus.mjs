@@ -64,6 +64,7 @@ import {
   corpusHandoffAttributes,
   renderCorpusProductHandoff,
   withCorpusContentAttribution,
+  appendAttribution,
 } from './lib/corpus-product-handoff.mjs';
 import { LIVE_TOPIC_PAGES } from './live-pages/index.mjs';
 import {
@@ -73,6 +74,7 @@ import {
   SITUATION_PAGE_PATH,
   writeSituationPage,
 } from './build-situation-page.mjs';
+import { resolveSiteOrigin } from '../src/config/site-origin.ts';
 import { slugify } from './slugify.mjs';
 import {
   FREE_OSINT_TOOL_PATH,
@@ -336,6 +338,42 @@ export const WORLD_MONITOR_ORG = Object.freeze({
   url: 'https://www.worldmonitor.app/',
 });
 export const WEBSITE_ID = 'https://www.worldmonitor.app/#website';
+
+// The canonical entity nodes name the public worldmonitor.app site. A self-hosted
+// fork serves the corpus on its own host, so these three resolvers apply the same
+// three-state origin contract as src/config/site-origin.ts: production keeps the
+// public identifiers byte-for-byte (shared with the frozen constants and the
+// schema-graph contract), relative mode makes them root-relative, custom mode
+// pins them to one absolute origin. The production fast path returns the shared
+// frozen nodes so identity checks (`faq.author === WORLD_MONITOR_ORG`) stay true.
+function organizationNode(baseUrl) {
+  const origin = normalizeBaseUrl(baseUrl);
+  return origin === DEFAULT_BASE_URL
+    ? WORLD_MONITOR_ORG
+    : {
+        '@id': absoluteUrl(origin, '/#organization'),
+        '@type': 'Organization',
+        name: 'World Monitor',
+        url: absoluteUrl(origin, '/'),
+      };
+}
+
+function websiteIdFor(baseUrl) {
+  return normalizeBaseUrl(baseUrl) === DEFAULT_BASE_URL
+    ? WEBSITE_ID
+    : absoluteUrl(normalizeBaseUrl(baseUrl), '/#website');
+}
+
+function datasetLicense(baseUrl) {
+  const origin = normalizeBaseUrl(baseUrl);
+  return origin === DEFAULT_BASE_URL
+    ? DATASET_LICENSE
+    : {
+        '@type': 'CreativeWork',
+        name: DATASET_LICENSE.name,
+        url: absoluteUrl(origin, '/docs/terms'),
+      };
+}
 const DEFAULT_SPEAKABLE = Object.freeze({
   '@type': 'SpeakableSpecification',
   cssSelector: ['h1', '.lede'],
@@ -741,7 +779,9 @@ export function comparisonPageLastmod({
 }
 
 function normalizeBaseUrl(baseUrl) {
-  return String(baseUrl || DEFAULT_BASE_URL).replace(/\/+$/, '');
+  // `??` (not `||`): an empty string is the three-state "relative" origin and
+  // must survive, not fall back to the public production URL.
+  return String(baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, '');
 }
 
 function absoluteUrl(baseUrl, pathname) {
@@ -768,13 +808,13 @@ const HUB_DASHBOARD_VIEWS = {
 };
 
 function withToolDashboardAttribution(baseUrl, path, campaign) {
-  const url = new URL(absoluteUrl(baseUrl, path));
-  url.searchParams.set('wm_content_source', 'worldmonitor-tools');
-  url.searchParams.set('wm_content_medium', 'owned-content');
-  url.searchParams.set('wm_content_campaign', campaign);
-  url.searchParams.set('wm_content_destination', 'dashboard');
-  url.searchParams.set('wm_content_placement', 'tool-cta-dashboard');
-  return url.toString();
+  return appendAttribution(path, baseUrl, {
+    wm_content_source: 'worldmonitor-tools',
+    wm_content_medium: 'owned-content',
+    wm_content_campaign: campaign,
+    wm_content_destination: 'dashboard',
+    wm_content_placement: 'tool-cta-dashboard',
+  });
 }
 
 function hubDashboardCta(hub, baseUrl) {
@@ -817,11 +857,11 @@ export function dataCatalogLd(baseUrl) {
     description:
       'Crawlable World Monitor datasets for country instability, country resilience, maritime chokepoint reference, bounded crisis trackers, and research snapshots, with static downloads generated from committed data.',
     url: `${normalizeBaseUrl(baseUrl)}/`,
-    publisher: { ...WORLD_MONITOR_ORG },
-    creator: { ...WORLD_MONITOR_ORG },
+    publisher: organizationNode(baseUrl),
+    creator: organizationNode(baseUrl),
     inLanguage: 'en-US',
     isAccessibleForFree: true,
-    license: DATASET_LICENSE,
+    license: datasetLicense(baseUrl),
   };
 }
 
@@ -862,7 +902,7 @@ function chokepointOpenDataLd(baseUrl, chokepointCount) {
     url: file('README.md'),
     identifier: CHOKEPOINT_OPEN_DATA.identifier,
     keywords: ['maritime chokepoints', 'shipping disruption', 'open data', 'daily time series', 'AIS congestion'],
-    creator: { ...WORLD_MONITOR_ORG },
+    creator: organizationNode(baseUrl),
     license: CHOKEPOINT_OPEN_DATA.licenseUrl,
     spatialCoverage: 'Worldwide',
     isAccessibleForFree: true,
@@ -920,6 +960,7 @@ export function countryDatasetDownload(country, {
   rankedCount,
   snapshotPath,
   developments = null,
+  baseUrl = DEFAULT_BASE_URL,
 }) {
   const scorePublished = country.headlineEligible !== false;
   return stableJson({
@@ -938,7 +979,7 @@ export function countryDatasetDownload(country, {
     methodologyFormula,
     rankedCount,
     source: snapshotPath,
-    license: DATASET_LICENSE.url,
+    license: datasetLicense(baseUrl).url,
     // Frozen recent developments (#7615): dated, attributed headlines, the
     // intel brief with its grounding sources, and timeline events. Null when the
     // snapshot captured nothing for this country — the post-enrichment input
@@ -947,7 +988,7 @@ export function countryDatasetDownload(country, {
   });
 }
 
-function countryCiiDatasetDownload(country, ciiEntry, { capturedAt, snapshotPath }) {
+function countryCiiDatasetDownload(country, ciiEntry, { capturedAt, snapshotPath, baseUrl = DEFAULT_BASE_URL }) {
   return stableJson({
     dataset: 'country-instability-index',
     countryCode: country.code,
@@ -959,16 +1000,16 @@ function countryCiiDatasetDownload(country, ciiEntry, { capturedAt, snapshotPath
     observedAt: ciiEntry.asOf,
     capturedAt,
     source: snapshotPath,
-    license: DATASET_LICENSE.url,
+    license: datasetLicense(baseUrl).url,
   });
 }
 
-function countriesIndexDatasetDownload(countries, { capturedAt, snapshotPath, developmentsByCode = null }) {
+function countriesIndexDatasetDownload(countries, { capturedAt, snapshotPath, developmentsByCode = null, baseUrl = DEFAULT_BASE_URL }) {
   return stableJson({
     dataset: 'country-resilience-ranking',
     capturedAt,
     source: snapshotPath,
-    license: DATASET_LICENSE.url,
+    license: datasetLicense(baseUrl).url,
     countries: countries.map((country) => ({
       code: country.code,
       name: country.name,
@@ -988,6 +1029,7 @@ function chokepointDatasetDownload(chokepoint, {
   tradeRoutesById,
   capturedAt = null,
   volumeObservedAt = null,
+  baseUrl = DEFAULT_BASE_URL,
 }) {
   const content = CHOKEPOINT_CONTENT[chokepoint.id] || {};
   const modelledTradeRoutes = chokepoint.routeIds
@@ -1012,17 +1054,17 @@ function chokepointDatasetDownload(chokepoint, {
     capturedAt: capturedAt || null,
     volumeObservedAt: volumeObservedAt || capturedAt || null,
     source: [CHOKEPOINT_REGISTRY_PATH, TRADE_ROUTES_PATH],
-    license: DATASET_LICENSE.url,
+    license: datasetLicense(baseUrl).url,
   });
 }
 
-function ciiIndexDatasetDownload(ciiRanking, { capturedAt, snapshotPath }) {
+function ciiIndexDatasetDownload(ciiRanking, { capturedAt, snapshotPath, baseUrl = DEFAULT_BASE_URL }) {
   return stableJson({
     dataset: 'country-instability-index',
     methodologyVersion: ciiRanking.methodologyVersion,
     capturedAt,
     source: snapshotPath,
-    license: DATASET_LICENSE.url,
+    license: datasetLicense(baseUrl).url,
     countries: ciiRanking.entries.map((entry) => ({
       code: entry.code,
       name: entry.country.name,
@@ -1034,12 +1076,12 @@ function ciiIndexDatasetDownload(ciiRanking, { capturedAt, snapshotPath }) {
   });
 }
 
-function chokepointsIndexDatasetDownload(chokepointHubRows, { capturedAt, snapshotPath }) {
+function chokepointsIndexDatasetDownload(chokepointHubRows, { capturedAt, snapshotPath, baseUrl = DEFAULT_BASE_URL }) {
   return stableJson({
     dataset: 'maritime-chokepoint-status',
     capturedAt,
     source: snapshotPath,
-    license: DATASET_LICENSE.url,
+    license: datasetLicense(baseUrl).url,
     chokepoints: chokepointHubRows.map((row) => ({
       id: row.chokepoint.id,
       name: row.chokepoint.displayName,
@@ -1071,7 +1113,7 @@ function pulseTotals(pulse) {
   };
 }
 
-function crisisDatasetDownload(crisis, pulse = null, numericTotals = null) {
+function crisisDatasetDownload(crisis, pulse = null, numericTotals = null, baseUrl = DEFAULT_BASE_URL) {
   return stableJson({
     dataset: 'crisis-tracker',
     slug: crisis.slug,
@@ -1081,7 +1123,7 @@ function crisisDatasetDownload(crisis, pulse = null, numericTotals = null) {
     overview: crisis.overview,
     coverage: crisis.coverage,
     source: CRISIS_REGISTRY_PATH,
-    license: DATASET_LICENSE.url,
+    license: datasetLicense(baseUrl).url,
     ...(pulse ? {
       maintainedPulse: {
         state: pulse.state,
@@ -2473,7 +2515,7 @@ function jsonLdTypes(entry) {
   return Array.isArray(type) ? type : type ? [type] : [];
 }
 
-function withSpeakableAndGraph(entry, { canonical, breadcrumbId }) {
+function withSpeakableAndGraph(entry, { canonical, breadcrumbId, baseUrl }) {
   if (!entry || typeof entry !== 'object') return entry;
   const types = jsonLdTypes(entry);
   if (!types.some((type) => PAGE_TYPES_WITH_ATTRIBUTION.has(type))) return entry;
@@ -2483,9 +2525,9 @@ function withSpeakableAndGraph(entry, { canonical, breadcrumbId }) {
   }
   if (types.some((type) => PAGE_TYPES_WITH_WEBPAGE_ID.has(type))) {
     if (!next['@id']) next['@id'] = `${canonical}#webpage`;
-    if (!next.isPartOf) next.isPartOf = { '@id': WEBSITE_ID };
+    if (!next.isPartOf) next.isPartOf = { '@id': websiteIdFor(baseUrl) };
     if (!next.breadcrumb && breadcrumbId) next.breadcrumb = { '@id': breadcrumbId };
-    if (!next.publisher) next.publisher = { ...WORLD_MONITOR_ORG };
+    if (!next.publisher) next.publisher = organizationNode(baseUrl);
   }
   // Attribution, not just provenance (#7980). Every page here publishes a
   // score, a ranking, or a reference claim, and `publisher` says only who put
@@ -2493,7 +2535,7 @@ function withSpeakableAndGraph(entry, { canonical, breadcrumbId }) {
   // human wrote the sentence, and claiming one would be worse than silence —
   // so the canonical Organization stands as author wherever a page does not
   // already name a more specific one.
-  if (!next.author) next.author = { ...WORLD_MONITOR_ORG };
+  if (!next.author) next.author = organizationNode(baseUrl);
   return next;
 }
 
@@ -2589,7 +2631,7 @@ function pageDocument({
   ]
     .filter(Boolean)
     .map((entry) => withPrimaryImage(entry, pageImage))
-    .map((entry) => withSpeakableAndGraph(entry, { canonical, breadcrumbId }))
+    .map((entry) => withSpeakableAndGraph(entry, { canonical, breadcrumbId, baseUrl }))
     .map((entry) => withSchemaContext(entry));
   const renderedNav = headerNav || `        <a href="/">World Monitor</a>
         <a href="/reference/coverage/">Coverage</a>
@@ -2860,8 +2902,8 @@ ${ciiRanking.entries.map((entry) => `            <tr data-cii-country="${escapeH
         url: absoluteUrl(baseUrl, path),
         identifier: `world-monitor-cii-${ciiRanking.methodologyVersion}`,
         keywords: ['country instability', 'country risk', 'instability index', 'geopolitical risk'],
-        creator: { ...WORLD_MONITOR_ORG },
-        license: DATASET_LICENSE,
+        creator: organizationNode(baseUrl),
+        license: datasetLicense(baseUrl),
         datePublished: capturedAt,
         dateModified: ciiRanking.updatedAt,
         temporalCoverage: datasetObservationCoverage(ciiRanking.entries.map((entry) => entry.asOf)),
@@ -3004,8 +3046,8 @@ ${countries.map((country) => {
         url: absoluteUrl(baseUrl, path),
         identifier: 'country-resilience-ranking',
         keywords: ['country resilience', 'country risk', 'resilience index', 'global indicators'],
-        creator: { ...WORLD_MONITOR_ORG },
-        license: DATASET_LICENSE,
+        creator: organizationNode(baseUrl),
+        license: datasetLicense(baseUrl),
         datePublished: capturedAt,
         dateModified: capturedAt,
         temporalCoverage: datasetTemporalCoverage(capturedAt),
@@ -4411,8 +4453,8 @@ ${analysis.readingGuide ? `      <h2>How to use this evidence</h2>
     url: absoluteUrl(baseUrl, path),
     identifier: country.code,
     keywords: ['country resilience', country.name, 'resilience index', 'country risk'],
-    creator: { ...WORLD_MONITOR_ORG },
-    license: DATASET_LICENSE,
+    creator: organizationNode(baseUrl),
+    license: datasetLicense(baseUrl),
     datePublished: capturedAt,
     dateModified: capturedAt,
     temporalCoverage: datasetTemporalCoverage(capturedAt),
@@ -4431,8 +4473,8 @@ ${analysis.readingGuide ? `      <h2>How to use this evidence</h2>
     url: absoluteUrl(baseUrl, path),
     identifier: `${country.code}-cii-${ciiEntry.methodologyVersion}`,
     keywords: ['country instability', country.name, 'instability index', 'country risk'],
-    creator: { ...WORLD_MONITOR_ORG },
-    license: DATASET_LICENSE,
+    creator: organizationNode(baseUrl),
+    license: datasetLicense(baseUrl),
     datePublished: pulseDateOnly(ciiEntry.asOf, capturedAt),
     dateModified: ciiEntry.asOf,
     temporalCoverage: datasetTemporalCoverage(pulseDateOnly(ciiEntry.asOf, capturedAt)),
@@ -4639,8 +4681,8 @@ ${renderChokepointHubSourceLine({ snapshotPath, registryPath: CHOKEPOINT_REGISTR
         url: absoluteUrl(baseUrl, path),
         identifier: 'world-monitor-chokepoint-status',
         keywords: ['maritime chokepoints', 'shipping disruption', 'AIS congestion', 'maritime risk'],
-        creator: { ...WORLD_MONITOR_ORG },
-        license: DATASET_LICENSE,
+        creator: organizationNode(baseUrl),
+        license: datasetLicense(baseUrl),
         datePublished: livePulse.capturedAt,
         dateModified: updatedAt,
         temporalCoverage: datasetObservationCoverage(chokepointHubRows.map((row) => row.asOf)),
@@ -4912,8 +4954,8 @@ ${relatedItems.map((item) => `        <li>${item}</li>`).join('\n')}
     url: absoluteUrl(baseUrl, path),
     identifier: chokepoint.id,
     keywords: ['maritime chokepoint', chokepoint.displayName, 'shipping route', 'trade corridor'],
-    creator: { ...WORLD_MONITOR_ORG },
-    license: DATASET_LICENSE,
+    creator: organizationNode(baseUrl),
+    license: datasetLicense(baseUrl),
     datePublished: capturedAt || undefined,
     dateModified: laterDate(lastmod, DATASET_SCHEMA_CONTENT_VERSION.chokepoint),
     temporalCoverage: datasetTemporalCoverage(capturedAt),
@@ -5651,8 +5693,8 @@ function crisisDatasetMetadata(crisis, baseUrl, pulse) {
     url,
     keywords: ['crisis tracker', crisis.shortTitle || crisis.title, 'humanitarian conflict', ...crisis.coverage.map((country) => country.name)],
     distribution: [dataDownload(absoluteUrl(baseUrl, datasetDownloadHref(path, CRISIS_DATASET_DOWNLOAD)))],
-    creator: { ...WORLD_MONITOR_ORG },
-    license: DATASET_LICENSE,
+    creator: organizationNode(baseUrl),
+    license: datasetLicense(baseUrl),
   };
 }
 
@@ -6100,8 +6142,8 @@ function signalConvergenceDatasetMetadata(signalConvergence, baseUrl) {
     url,
     keywords: ['signal convergence', 'geographic convergence', 'event correlation', 'geopolitical signals'],
     distribution: [dataDownload(absoluteUrl(baseUrl, datasetDownloadHref(path, CONVERGENCE_DATASET_DOWNLOAD)))],
-    creator: { ...WORLD_MONITOR_ORG },
-    license: DATASET_LICENSE,
+    creator: organizationNode(baseUrl),
+    license: datasetLicense(baseUrl),
   };
 }
 
@@ -6208,7 +6250,7 @@ ${renderCorpusProductHandoff({
   });
 }
 
-function signalConvergenceDatasetDownload(signalConvergence, snapshotPath) {
+function signalConvergenceDatasetDownload(signalConvergence, snapshotPath, baseUrl = DEFAULT_BASE_URL) {
   return stableJson({
     dataset: 'signal-convergence-reference',
     metricName: signalConvergence.metricName,
@@ -6220,7 +6262,7 @@ function signalConvergenceDatasetDownload(signalConvergence, snapshotPath) {
     referenceExamples: signalConvergence.referenceExamples,
     capturedAt: signalConvergence.capturedAt,
     source: snapshotPath,
-    license: DATASET_LICENSE.url,
+    license: datasetLicense(baseUrl).url,
   });
 }
 
@@ -6735,6 +6777,7 @@ function writeCorpus({ data, rootDir, outDir, baseUrl, clean, now, blogPostPaths
     ciiIndexDatasetDownload(data.ciiRanking, {
       capturedAt: data.livePulse.capturedAt,
       snapshotPath: data.sources.livePulseSnapshot,
+      baseUrl,
     }),
   );
 
@@ -6757,6 +6800,7 @@ function writeCorpus({ data, rootDir, outDir, baseUrl, clean, now, blogPostPaths
     countriesIndexDatasetDownload(data.countries, {
       capturedAt: data.resilience.capturedAt,
       snapshotPath: data.sources.resilienceSnapshot,
+      baseUrl,
       developmentsByCode: new Set(
         data.countries
           .filter((country) => developmentsHasDatedItem(data.livePulse?.countries?.[country.code]?.developments))
@@ -6801,6 +6845,7 @@ function writeCorpus({ data, rootDir, outDir, baseUrl, clean, now, blogPostPaths
         countryCiiDatasetDownload(country, ciiEntry, {
           capturedAt: data.livePulse.capturedAt,
           snapshotPath: data.sources.livePulseSnapshot,
+          baseUrl,
         }),
       );
     }
@@ -6813,6 +6858,7 @@ function writeCorpus({ data, rootDir, outDir, baseUrl, clean, now, blogPostPaths
         rankedCount,
         snapshotPath: data.sources.resilienceSnapshot,
         developments: pulseDevelopments,
+        baseUrl,
       }),
     );
   }
@@ -6857,6 +6903,7 @@ function writeCorpus({ data, rootDir, outDir, baseUrl, clean, now, blogPostPaths
       {
         capturedAt: data.livePulse.capturedAt,
         snapshotPath: data.sources.livePulseSnapshot,
+        baseUrl,
       },
     ),
   );
@@ -6886,6 +6933,7 @@ function writeCorpus({ data, rootDir, outDir, baseUrl, clean, now, blogPostPaths
         tradeRoutesById: data.tradeRoutesById,
         capturedAt: data.chokepointObservation?.capturedAt || null,
         volumeObservedAt: data.chokepointObservation?.volumeObservedAt || null,
+        baseUrl,
       }),
     );
   }
@@ -7032,6 +7080,7 @@ function writeCorpus({ data, rootDir, outDir, baseUrl, clean, now, blogPostPaths
     signalConvergenceDatasetDownload(
       data.livePulse.signalConvergence,
       data.sources.livePulseSnapshot,
+      baseUrl,
     ),
   );
 
@@ -7085,7 +7134,7 @@ function writeCorpus({ data, rootDir, outDir, baseUrl, clean, now, blogPostPaths
     writeGeneratedFile(
       outDir,
       datasetDownloadFile(pagePath, CRISIS_DATASET_DOWNLOAD),
-      crisisDatasetDownload(crisis, crisisPulse, crisisPulseTotals),
+      crisisDatasetDownload(crisis, crisisPulse, crisisPulseTotals, baseUrl),
     );
   }
 
@@ -7105,10 +7154,14 @@ function writeCorpus({ data, rootDir, outDir, baseUrl, clean, now, blogPostPaths
 }
 
 function parseArgs(argv) {
+  // The Dockerfile exposes `ARG VITE_SITE_ORIGIN` before `build:crawlable-corpus`,
+  // so the corpus build and `vite build` read the same three-state origin
+  // (unset = production, "" = root-relative, custom = absolute). The `--base-url`
+  // flag still wins when passed explicitly.
   const options = {
     rootDir: DEFAULT_ROOT,
     outDir: DEFAULT_OUT_DIR,
-    baseUrl: DEFAULT_BASE_URL,
+    baseUrl: resolveSiteOrigin(process.env.VITE_SITE_ORIGIN).origin,
     clean: true,
   };
   for (let i = 0; i < argv.length; i += 1) {

@@ -49,6 +49,7 @@ import {
 } from '@/config/dashboard-reference-links';
 import {
   VARIANT_SWITCHER_DASHBOARD_URLS,
+  isProductionWebHost,
   variantSwitcherHref,
 } from '@/config/variant-switcher';
 import { dashboardReferenceAnchorsHtml } from '@/utils/dashboard-site-links';
@@ -1828,7 +1829,7 @@ export class PanelLayoutManager implements AppModule {
         // worldmonitor.app subdomains. Desktop, localhost and self-hosted
         // installs must keep the switcher in-page: an absolute link here would
         // navigate the dashboard away to the upstream production domain.
-        const productionWebHost = location.hostname === 'worldmonitor.app' || location.hostname.endsWith('.worldmonitor.app');
+        const productionWebHost = isProductionWebHost(location.hostname);
         const inIframe = window.self !== window.top;
         const vHref = (v: keyof typeof VARIANT_SWITCHER_DASHBOARD_URLS) =>
           variantSwitcherHref(v, SITE_VARIANT, productionWebHost);

@@ -3,8 +3,39 @@ import assert from 'node:assert/strict';
 
 import {
   VARIANT_SWITCHER_DASHBOARD_URLS,
+  isLocalDevHost,
+  isProductionWebHost,
   variantSwitcherHref,
 } from '../src/config/variant-switcher.ts';
+
+describe('isProductionWebHost', () => {
+  it('accepts only the apex production host and its subdomains', () => {
+    assert.equal(isProductionWebHost('worldmonitor.app'), true);
+    assert.equal(isProductionWebHost('www.worldmonitor.app'), true);
+    assert.equal(isProductionWebHost('tech.worldmonitor.app'), true);
+    assert.equal(isProductionWebHost('finance.worldmonitor.app'), true);
+  });
+
+  it('rejects self-hosted, loopback and lookalike hosts', () => {
+    assert.equal(isProductionWebHost('192.168.144.131'), false);
+    assert.equal(isProductionWebHost('worldmonitor.n.cofire.cn'), false);
+    assert.equal(isProductionWebHost('localhost'), false);
+    assert.equal(isProductionWebHost('127.0.0.1'), false);
+    assert.equal(isProductionWebHost('notworldmonitor.app'), false);
+    assert.equal(isProductionWebHost('evilworldmonitor.app.example'), false);
+    assert.equal(isProductionWebHost(undefined), false);
+  });
+});
+
+describe('isLocalDevHost', () => {
+  it('recognises loopback dev hosts only', () => {
+    assert.equal(isLocalDevHost('localhost'), true);
+    assert.equal(isLocalDevHost('127.0.0.1'), true);
+    assert.equal(isLocalDevHost('worldmonitor.n.cofire.cn'), false);
+    assert.equal(isLocalDevHost('tech.worldmonitor.app'), false);
+    assert.equal(isLocalDevHost(undefined), false);
+  });
+});
 
 describe('variantSwitcherHref', () => {
   it('returns the absolute production URL when served from a hosted host and switching variants', () => {

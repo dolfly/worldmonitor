@@ -23,6 +23,27 @@ export const VARIANT_SWITCHER_DASHBOARD_URLS = {
 } as const;
 
 /**
+ * Whether a hostname serves the hosted production site. Only
+ * `worldmonitor.app` and its subdomains are production hosts: localhost,
+ * desktop and self-hosted installs are not, and variant links / navigation
+ * must not resolve to upstream subdomains there.
+ */
+export function isProductionWebHost(hostname: string | undefined): boolean {
+  const host = (hostname ?? '').toLowerCase();
+  return host === 'worldmonitor.app' || host.endsWith('.worldmonitor.app');
+}
+
+/**
+ * Whether a hostname is a loopback dev server. On these hosts the in-app
+ * variant switcher switches variants via localStorage + reload instead of
+ * navigating to another subdomain.
+ */
+export function isLocalDevHost(hostname: string | undefined): boolean {
+  const host = (hostname ?? '').toLowerCase();
+  return host === 'localhost' || host === '127.0.0.1';
+}
+
+/**
  * The href the header switcher uses for `targetVariant`.
  *
  * `isProductionWeb` must be true only when the current page is served from a

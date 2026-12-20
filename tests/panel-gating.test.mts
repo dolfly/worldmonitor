@@ -238,6 +238,18 @@ describe('self-host desktop key grants Pro', () => {
     );
   });
 
+  it('an unlock-all verdict grants self_host_unlock_all and lifts the panel cap without a key (R4)', async () => {
+    await boot(verdict('none', { unlockAll: true }));
+    assert.equal(g.readPremiumAccessGrant(), 'self_host_unlock_all');
+    assert.equal(g.hasPremiumAccess(), true);
+    assert.equal(g.isProUser(), true);
+    assert.equal(g.getPanelGateReason({ user: null, isPending: false }, true), g.PanelGateReason.NONE);
+    assert.ok(
+      g.countFreePanelCapUsage(g.enforceFreePanelLimit(fullDefaults(), g.isProUser())) > g.FREE_MAX_PANELS,
+      'unlock-all lifts the free panel cap',
+    );
+  });
+
   it('a 404 means not self-hosted: grant none and no further calls', async () => {
     await boot(new Response('{}', { status: 404 }));
     assert.equal(g.readPremiumAccessGrant(), 'none');

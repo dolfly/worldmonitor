@@ -20,6 +20,7 @@ import { deriveBillingUxState } from '../billing-state';
 import { getEntitlementState } from '../entitlements';
 import { PanelGateReason } from '../panel-gating';
 import { getSecretState } from '../runtime-config';
+import { getSelfHostKeyPlanFamily, isSelfHosted, isSelfHostUnlockAll } from '../self-host-key';
 import {
   isExportGateActive,
   resolveAvailableExportFormats,
@@ -40,6 +41,8 @@ const EXPORT_LOCK_TO_GATE_REASON: Record<ExportGateLockReason, PanelGateReason> 
   renewal_pending: PanelGateReason.RENEWAL_PENDING,
   renewal_failed: PanelGateReason.RENEWAL_FAILED,
   lapsed: PanelGateReason.LAPSED,
+  self_host_key: PanelGateReason.SELF_HOST_KEY,
+  self_host_upgrade: PanelGateReason.SELF_HOST_UPGRADE,
 };
 
 export function exportLockToGateReason(reason: ExportGateLockReason): PanelGateReason {
@@ -60,6 +63,9 @@ function readExportGateInputs(authState: AuthSession): ExportGateInputs {
   return {
     gateActive: isExportGateActive(),
     desktopKeyPresent: getSecretState('WORLDMONITOR_API_KEY').present,
+    selfHosted: isSelfHosted(),
+    selfHostUnlockAll: isSelfHostUnlockAll(),
+    selfHostKeyPlanFamily: getSelfHostKeyPlanFamily(),
     authPending: authState.isPending,
     signedIn: Boolean(authState.user),
     features: entitlement

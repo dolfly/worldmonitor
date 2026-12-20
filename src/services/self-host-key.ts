@@ -19,6 +19,7 @@
  * Settings, tests) never sends a request on its own.
  */
 import { isDesktopRuntime } from '@/config/desktop-runtime';
+import { resolveSiteOrigin } from '@/config/site-origin';
 
 export type SelfHostKeyStatus =
   | 'none'
@@ -32,11 +33,19 @@ export type SelfHostKeyStatus =
 
 export type SelfHostUnlockState = 'unknown' | 'unlocked' | 'locked';
 
+/** Coarse plan family from the cloud verdict, mirroring
+ * `api/desktop-key/status.ts` `DesktopKeyPlanFamily`. */
+export type SelfHostKeyPlanFamily = 'pro' | 'pro_business' | 'api' | 'enterprise';
+
 export interface SelfHostKeyVerdict {
   enabled: boolean;
   status: SelfHostKeyStatus;
   stale: boolean;
   verifiedAt: number | null;
+  /** Plan family of an `active` verdict; null when absent or unknown. */
+  planFamily: SelfHostKeyPlanFamily | null;
+  /** Operator unlock-all switch (`SELFHOST_UNLOCK_ALL=1`); false by default. */
+  unlockAll: boolean;
 }
 
 export interface SelfHostKeySnapshot {
@@ -65,6 +74,20 @@ export const SELF_HOST_KEY_GRACE_MS = 24 * 60 * 60 * 1000;
 const STATUSES = new Set<SelfHostKeyStatus>([
   'none', 'active', 'invalid', 'not_desktop_key', 'over_cap', 'lapsed', 'unavailable', 'disabled',
 ]);
+
+const PLAN_FAMILIES = new Set<SelfHostKeyPlanFamily>(['pro', 'pro_business', 'api', 'enterprise']);
+// API-kind keys are rejected as `not_desktop_key` before a plan family is
+// attached, so `api` never reaches a dashboard unlock in practice. Keeping the
+// set narrow here still fails closed if that invariant ever breaks.
+const UNLOCK_PLAN_FAMILIES = new Set<SelfHostKeyPlanFamily>(['pro', 'pro_business', 'enterprise']);
+
+const SELF_HOST_ENV = (() => {
+  try {
+    return { VITE_SITE_ORIGIN: import.meta.env.VITE_SITE_ORIGIN };
+  } catch {
+    return {} as Record<string, string | undefined>;
+  }
+})();
 
 interface Environment {
   fetch: typeof fetch;
@@ -107,6 +130,29 @@ export function isHostedWorldMonitorHost(hostname: string | undefined): boolean 
   return host === 'worldmonitor.app' || host.endsWith('.worldmonitor.app');
 }
 
+/**
+ * Whether a build-time site-origin value denotes a self-hosted fork build.
+ * Pure (over `resolveSiteOrigin`) so `tsx --test` can drive it directly;
+ * `isSelfHosted()` reads the Vite env and delegates here.
+ */
+export function isSelfHostedBuild(siteOrigin: string | undefined): boolean {
+  return resolveSiteOrigin(siteOrigin).mode === 'relative';
+}
+
+/**
+ * Whether this build is a self-hosted fork install.
+ *
+ * The fork's CI builds its self-host image with `VITE_SITE_ORIGIN=""`
+ * (root-relative entry links — see SELF_HOSTING.md and src/config/site-origin.ts).
+ * Upstream production and dev builds leave it unset (production mode), so they
+ * never read as self-hosted. The desktop runtime is excluded even though it
+ * also serves the dashboard from a non-public origin.
+ */
+export function isSelfHosted(): boolean {
+  if (isDesktopRuntime()) return false;
+  return isSelfHostedBuild(SELF_HOST_ENV.VITE_SITE_ORIGIN);
+}
+
 let env: Environment = defaultEnvironment();
 let started = false;
 let selfHosted: boolean | null = null;
@@ -133,11 +179,16 @@ function parseVerdict(body: unknown): SelfHostKeyVerdict | null {
   const verifiedAt = typeof raw.verifiedAt === 'number' && Number.isFinite(raw.verifiedAt)
     ? raw.verifiedAt
     : null;
+  const planFamily = typeof raw.planFamily === 'string' && PLAN_FAMILIES.has(raw.planFamily as SelfHostKeyPlanFamily)
+    ? raw.planFamily as SelfHostKeyPlanFamily
+    : null;
   return {
     enabled: raw.enabled,
     status: raw.status as SelfHostKeyStatus,
     stale: raw.stale === true,
     verifiedAt,
+    planFamily,
+    unlockAll: raw.unlockAll === true,
   };
 }
 
@@ -294,6 +345,27 @@ export function startSelfHostKeyService(): void {
 
 export function isSelfHostKeyUnlocked(): boolean {
   return unlock === 'unlocked' && withinGrace(lastActiveVerifiedAt);
+}
+
+/**
+ * Operator unlock-all (`SELFHOST_UNLOCK_ALL=1`). Grants every local capability
+ * without a per-browser desktop key. Never true on the hosted site or the
+ * desktop app, because the route only answers on a self-hosted install.
+ */
+export function isSelfHostUnlockAll(): boolean {
+  return selfHosted === true && verdict?.unlockAll === true;
+}
+
+/**
+ * Plan family of the browser's unlocked desktop key, or null. `api` is
+ * excluded: the server rejects API-kind keys as `not_desktop_key` before
+ * attaching a family, so an `api` family here would be a broken invariant and
+ * must not unlock anything.
+ */
+export function getSelfHostKeyPlanFamily(): SelfHostKeyPlanFamily | null {
+  if (!isSelfHostKeyUnlocked()) return null;
+  const family = verdict?.planFamily ?? null;
+  return family !== null && UNLOCK_PLAN_FAMILIES.has(family) ? family : null;
 }
 
 export function getSelfHostKeySnapshot(): SelfHostKeySnapshot {

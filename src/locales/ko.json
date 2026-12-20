@@ -3505,6 +3505,13 @@
       "clearing": "해제 중",
       "justNow": "방금",
       "infoTooltip": "<strong>우크라이나 사이렌</strong><br>Ubilling Aerial Alerts를 통한 우크라이나 주(oblast)별 공습 경보, 15초마다 폴링됨.<br><br>2022년부터의 지속적 발령 경보(루한스크 주, 세바스토폴, 크름) 제외, 깜빡임 방지를 위해 해제된 경보를 90초간 유지."
+    },
+    "selfHost": {
+      "lockedDesc": "이 설치는 자체 호스팅입니다. 설정에서 데스크톱 키를 입력해 Pro를 잠금 해제하세요.",
+      "lockedCta": "설정 열기",
+      "upgradeDesc": "현재 플랜에는 이 기능이 포함되지 않습니다. worldmonitor.app에서 Pro Business로 업그레이드한 후 데스크톱 키를 다시 입력하세요.",
+      "upgradeTabDesc": "플랜의 대시보드 한도 {{cap}}개에 도달했습니다. worldmonitor.app에서 Pro Business로 업그레이드한 후 데스크톱 키를 다시 입력하세요.",
+      "upgradeCta": "Pro Business로 업그레이드"
     }
   },
   "popups": {

@@ -1187,6 +1187,7 @@ const SELFHOST_KEY_COOKIE = 'wm-desktop-key';
 const SELFHOST_KEY_SHAPE = /^wm_[a-f0-9]{40}$/;
 const SELFHOST_COOKIE_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 const SELFHOST_VERDICTS = new Set(['active', 'invalid', 'not_desktop_key', 'over_cap', 'lapsed']);
+const SELFHOST_PLAN_FAMILIES = new Set(['pro', 'pro_business', 'api', 'enterprise']);
 // Verdicts whose key the browser keeps: the account exists and can recover.
 const SELFHOST_COOKIE_VERDICTS = new Set(['active', 'over_cap', 'lapsed']);
 // Verdicts that can never turn active again: the stored key is forgotten.
@@ -1213,6 +1214,14 @@ const RELAY_DROPPED_RESPONSE_HEADERS = [
 
 function selfHostRelayUserAgent() {
   return `WorldMonitor-SelfHost/${process.env.LOCAL_API_APP_VERSION || 'unknown'} (relay)`;
+}
+
+// Operator unlock-all: grants every local dashboard capability (Pro panels, tab
+// cap, export) without a per-browser desktop key. Never forwarded to the cloud:
+// it only changes the frontend's local gating. Read per request so a compose
+// `up -d` with a changed env takes effect on the next load.
+function selfHostUnlockAll() {
+  return process.env.SELFHOST_UNLOCK_ALL === '1';
 }
 
 function hashSelfHostKey(key) {
@@ -1246,15 +1255,23 @@ function takeSelfHostKeyCookie(req) {
 }
 
 // The cloud verdict contract (api/desktop-key/status.ts): only a 200 whose
-// JSON `verdict` is a known value is a verdict. A 403 edge refusal, 404 (a
-// cloud without the route), 429, 5xx or a non-JSON answer is "unavailable".
+// JSON `verdict` is a known value is a verdict; `planFamily` rides along for an
+// active desktop key. A 403 edge refusal, 404 (a cloud without the route), 429,
+// 5xx or a non-JSON answer is "unavailable".
 function parseDesktopKeyVerdict(status, bodyText) {
-  if (status !== 200) return 'unavailable';
+  if (status !== 200) return { status: 'unavailable', planFamily: null };
   try {
-    const verdict = JSON.parse(bodyText)?.verdict;
-    return SELFHOST_VERDICTS.has(verdict) ? verdict : 'unavailable';
+    const body = JSON.parse(bodyText);
+    const verdict = body?.verdict;
+    const planFamily = typeof body?.planFamily === 'string' && SELFHOST_PLAN_FAMILIES.has(body.planFamily)
+      ? body.planFamily
+      : null;
+    return {
+      status: SELFHOST_VERDICTS.has(verdict) ? verdict : 'unavailable',
+      planFamily,
+    };
   } catch {
-    return 'unavailable';
+    return { status: 'unavailable', planFamily: null };
   }
 }
 
@@ -1272,7 +1289,7 @@ async function fetchDesktopKeyVerdict(key, context) {
     });
     return parseDesktopKeyVerdict(response.status, await response.text());
   } catch {
-    return 'unavailable';
+    return { status: 'unavailable', planFamily: null };
   }
 }
 
@@ -1286,29 +1303,36 @@ function freshSelfHostVerdict(context, hash) {
 async function resolveSelfHostVerdict(key, context) {
   const hash = hashSelfHostKey(key);
   const fresh = freshSelfHostVerdict(context, hash);
-  if (fresh) return { status: fresh.status, stale: false, verifiedAt: fresh.verifiedAt };
+  if (fresh) {
+    return { status: fresh.status, stale: false, verifiedAt: fresh.verifiedAt, planFamily: fresh.planFamily ?? null };
+  }
   let pending = context.selfHostVerdictChecks.get(hash);
   if (!pending) {
-    pending = fetchDesktopKeyVerdict(key, context).then((status) => {
+    pending = fetchDesktopKeyVerdict(key, context).then(({ status, planFamily }) => {
       if (status !== 'unavailable') {
         const verdicts = context.selfHostVerdicts;
         verdicts.delete(hash);
-        verdicts.set(hash, { status, verifiedAt: Date.now() });
+        verdicts.set(hash, { status, verifiedAt: Date.now(), planFamily });
         if (verdicts.size > SELFHOST_VERDICT_CACHE_MAX) verdicts.delete(verdicts.keys().next().value);
       }
       context.logger.log(`[local-api] desktop key ${hash.slice(0, 8)} verdict: ${status}`);
-      return status;
+      return { status, planFamily };
     }).finally(() => context.selfHostVerdictChecks.delete(hash));
     context.selfHostVerdictChecks.set(hash, pending);
   }
-  const status = await pending;
+  const { status, planFamily } = await pending;
   if (status !== 'unavailable') {
     const entry = context.selfHostVerdicts.get(hash);
-    return { status, stale: false, verifiedAt: entry?.verifiedAt ?? Date.now() };
+    return {
+      status,
+      stale: false,
+      verifiedAt: entry?.verifiedAt ?? Date.now(),
+      planFamily: entry?.planFamily ?? planFamily ?? null,
+    };
   }
   const last = context.selfHostVerdicts.get(hash);
-  if (last) return { status: last.status, stale: true, verifiedAt: last.verifiedAt };
-  return { status: 'unavailable', stale: false, verifiedAt: null };
+  if (last) return { status: last.status, stale: true, verifiedAt: last.verifiedAt, planFamily: last.planFamily ?? null };
+  return { status: 'unavailable', stale: false, verifiedAt: null, planFamily: null };
 }
 
 // Relay only while the key is not known to be inactive, so a locked browser
@@ -1403,10 +1427,12 @@ function selfHostClientAllowed(req, context) {
 }
 
 // GET reports the browser's key status; POST stores a key the cloud vouches
-// for; DELETE forgets it. Every answer is { enabled, status, stale, verifiedAt }.
+// for; DELETE forgets it. Every answer carries { enabled, status, stale,
+// verifiedAt } plus `unlockAll` (the operator switch) and, for a key that was
+// evaluated, `planFamily`.
 async function handleSelfHostKey(req, context, cookieKey) {
   const answer = (status, extra = {}) => ({
-    enabled: true, status, stale: false, verifiedAt: null, ...extra,
+    enabled: true, status, stale: false, verifiedAt: null, unlockAll: selfHostUnlockAll(), ...extra,
   });
   if (!['GET', 'POST', 'DELETE'].includes(req.method)) {
     return selfHostKeyJson({ error: 'Method not allowed' }, 405, { Allow: 'GET, POST, DELETE' });
@@ -1426,11 +1452,13 @@ async function handleSelfHostKey(req, context, cookieKey) {
     const clear = selfHostKeyCookieHeader(req, context, '', 0);
     const body = context.selfHostRelay
       ? answer('none')
-      : { enabled: false, status: 'disabled', stale: false, verifiedAt: null };
+      : { enabled: false, status: 'disabled', stale: false, verifiedAt: null, unlockAll: selfHostUnlockAll() };
     return selfHostKeyJson(body, 200, { 'Set-Cookie': clear });
   }
   if (!context.selfHostRelay) {
-    return selfHostKeyJson({ enabled: false, status: 'disabled', stale: false, verifiedAt: null });
+    return selfHostKeyJson({
+      enabled: false, status: 'disabled', stale: false, verifiedAt: null, unlockAll: selfHostUnlockAll(),
+    });
   }
   if (req.method === 'GET') {
     if (cookieKey === null) return selfHostKeyJson(answer('none'));
@@ -1445,7 +1473,7 @@ async function handleSelfHostKey(req, context, cookieKey) {
     // old key can finish after a POST stored a new one, and a clearing
     // Set-Cookie on it would delete the new key. A dead key is not relayed
     // anyway (shouldRelayForSelfHostKey uses the last verdict).
-    return selfHostKeyJson({ enabled: true, ...(await resolveSelfHostVerdict(cookieKey, context)) });
+    return selfHostKeyJson({ enabled: true, ...(await resolveSelfHostVerdict(cookieKey, context)), unlockAll: selfHostUnlockAll() });
   }
   const allowed = selfHostClientAllowed(req, context);
   if (!allowed.ok) {
@@ -1475,7 +1503,7 @@ async function handleSelfHostKey(req, context, cookieKey) {
   // A stale verdict is an outage answer: storing or clearing on it would let
   // the cookie and the browser's state disagree, so report it as unavailable.
   if (verdict.stale) return selfHostKeyJson(answer('unavailable'));
-  const body = { enabled: true, ...verdict };
+  const body = { enabled: true, ...verdict, unlockAll: selfHostUnlockAll() };
   if (SELFHOST_COOKIE_VERDICTS.has(verdict.status)) {
     return selfHostKeyJson(body, 200, {
       'Set-Cookie': selfHostKeyCookieHeader(req, context, key, SELFHOST_COOKIE_MAX_AGE_SECONDS),

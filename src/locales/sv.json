@@ -3115,6 +3115,13 @@
       "clearing": "avlysning",
       "justNow": "just nu",
       "infoTooltip": "<strong>Ukraine Sirener</strong><br>Ukrainska luftvarningsalarm per oblast via Ubilling Aerial Alerts, kontrollade var 15:e sekund.<br><br>Utesluter kontinuerliga standing alerts från 2022 (Luhansk oblast, Sevastopol, Krim) och behåller avklarade alarm i 90 sekunder för att förhindra flimmer."
+    },
+    "selfHost": {
+      "lockedDesc": "Den här installationen är självhostad. Ange en skrivbordsnyckel i Inställningar för att låsa upp Pro.",
+      "lockedCta": "Öppna Inställningar",
+      "upgradeDesc": "Din plan inkluderar inte detta. Uppgradera till Pro Business på worldmonitor.app och ange sedan din skrivbordsnyckel igen.",
+      "upgradeTabDesc": "Du har nått din plans gräns på {{cap}} instrumentpaneler. Uppgradera till Pro Business på worldmonitor.app och ange sedan din skrivbordsnyckel igen.",
+      "upgradeCta": "Uppgradera till Pro Business"
     }
   },
   "popups": {

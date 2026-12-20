@@ -5016,5 +5016,10 @@
   "widgets.saveFailed": "Widget could not be saved. Please try again.",
   "widgets.send": "Send",
   "widgets.serverError": "Server error: {{status}}",
-  "widgets.unknownError": "Unknown error"
+  "widgets.unknownError": "Unknown error",
+  "components.selfHost.lockedDesc": "This install is self-hosted. Enter a desktop key in Settings to unlock Pro.",
+  "components.selfHost.lockedCta": "Open Settings",
+  "components.selfHost.upgradeDesc": "Your plan doesn't include this. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
+  "components.selfHost.upgradeTabDesc": "You've reached your plan's {{cap}}-dashboard limit. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
+  "components.selfHost.upgradeCta": "Upgrade to Pro Business"
 }

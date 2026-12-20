@@ -3505,6 +3505,13 @@
       "clearing": "解除中",
       "justNow": "たった今",
       "infoTooltip": "<strong>ウクライナ防空警報</strong><br>Ubilling Aerial Alertsによる州別ウクライナ防空警報（15秒ごとにポーリング）。<br><br>2022年の常時発令警報（ルハンシク州、セバストポリ、クリミア）を除外し、解除された警報を90秒間保持してちらつきを防止します。"
+    },
+    "selfHost": {
+      "lockedDesc": "このインストールはセルフホストです。設定でデスクトップキーを入力すると Pro がアンロックされます。",
+      "lockedCta": "設定を開く",
+      "upgradeDesc": "ご利用のプランにはこの機能が含まれていません。worldmonitor.app で Pro Business にアップグレードしてから、デスクトップキーを再入力してください。",
+      "upgradeTabDesc": "プランの上限 {{cap}} ダッシュボードに達しました。worldmonitor.app で Pro Business にアップグレードしてから、デスクトップキーを再入力してください。",
+      "upgradeCta": "Pro Business にアップグレード"
     }
   },
   "popups": {

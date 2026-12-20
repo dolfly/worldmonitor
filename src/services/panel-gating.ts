@@ -20,7 +20,7 @@ import { getEntitlementState } from './entitlements';
 import { openExternalUrl } from './external-navigation';
 import type { ClientEntitlementBelief } from './premium-denial';
 import { getSecretState } from './runtime-config';
-import { isSelfHostKeyUnlocked } from './self-host-key';
+import { isSelfHosted, isSelfHostKeyUnlocked, isSelfHostUnlockAll } from './self-host-key';
 import { isProUser } from './widget-store';
 import { openUpgradePlans } from './upgrade-flow';
 
@@ -34,6 +34,8 @@ export enum PanelGateReason {
   RENEWAL_PENDING = 'renewal_pending', // "Refresh Status" (renewal verification in progress)
   RENEWAL_FAILED = 'renewal_failed',   // "Manage Billing" (provider check failed)
   LAPSED = 'lapsed',                   // "Resubscribe" (provider confirmed coverage ended)
+  SELF_HOST_KEY = 'self_host_key',     // "Enter a desktop key" (self-hosted, no key)
+  SELF_HOST_UPGRADE = 'self_host_upgrade', // "Upgrade to Pro Business" (self-host key lacks the takeaway)
 }
 
 /**
@@ -59,7 +61,7 @@ export function hasPremiumAccess(authState?: AuthSession): boolean {
 }
 
 /** Which arm of `hasPremiumAccess` answered. `none` means no arm did. */
-export type PremiumAccessGrant = 'api_key' | 'self_host_key' | 'pro_user' | 'auth_role' | 'none';
+export type PremiumAccessGrant = 'api_key' | 'self_host_key' | 'self_host_unlock_all' | 'pro_user' | 'auth_role' | 'none';
 
 /**
  * The same union as `hasPremiumAccess`, reported rather than collapsed.
@@ -86,6 +88,7 @@ export function readPremiumAccessGrant(authState?: AuthSession): PremiumAccessGr
   // reports it as its own source. Like api_key it says nothing about the
   // signed-in account.
   if (isSelfHostKeyUnlocked()) return 'self_host_key';
+  if (isSelfHostUnlockAll()) return 'self_host_unlock_all';
   if (isProUser()) return 'pro_user';
   if (authState?.user?.role === 'pro') return 'auth_role';
   return 'none';
@@ -120,7 +123,9 @@ export function getPanelGateReason(
   if (hasPremiumAccess(authState)) return PanelGateReason.NONE;
 
   // Web gating based on Clerk auth state
-  if (!authState.user) return PanelGateReason.ANONYMOUS;
+  if (!authState.user) {
+    return isSelfHosted() ? PanelGateReason.SELF_HOST_KEY : PanelGateReason.ANONYMOUS;
+  }
   return PanelGateReason.FREE_TIER;
 }
 
@@ -160,6 +165,8 @@ export interface GateActionDeps {
   panelKey?: string;
   /** Opens the sign-in modal for the ANONYMOUS reason. */
   openAuthModal: () => void;
+  /** Opens Settings at the desktop-key section for the self-host reasons. */
+  openSelfHostSettings: () => void;
   /**
    * Plan key used to preselect the pricing page's billing period on the LAPSED
    * reason. Defaults to the live subscription row.
@@ -180,6 +187,11 @@ export function resolveGateAction(reason: PanelGateReason, deps: GateActionDeps)
   switch (reason) {
     case PanelGateReason.ANONYMOUS:
       return () => deps.openAuthModal();
+    case PanelGateReason.SELF_HOST_KEY:
+      return () => deps.openSelfHostSettings();
+    case PanelGateReason.SELF_HOST_UPGRADE:
+      // The desktop key's plan is upgraded on the cloud, then re-entered here.
+      return () => openProPage('/pro#pricing');
     case PanelGateReason.FREE_TIER:
       return () => { void openUpgradePlans({ panelKey: deps.panelKey }); };
     case PanelGateReason.PAYMENT_ON_HOLD:

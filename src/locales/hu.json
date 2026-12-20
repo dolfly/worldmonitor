@@ -3603,6 +3603,13 @@
       "clearing": "tisztítás",
       "justNow": "éppen most",
       "infoTooltip": "<strong>Ukrajna szirénái</strong><br>Oblaszszintű ukrajnai légirtvény-riasztások az Ubilling Aerial Alerts szolgáltatáson keresztül, 15 másodpercenként lekérdezve.<br><br>Kizárja a 2022-es állandó riasztásokat (Luhanszk oblaszt, Szevasztopol, Krím) és 90 másodpercig megtartja a törölt riasztásokat a villogás megelőzésére."
+    },
+    "selfHost": {
+      "lockedDesc": "Ez a telepítés saját üzemeltetésű. Adjon meg egy asztali kulcsot a Beállításokban a Pro feloldásához.",
+      "lockedCta": "Beállítások megnyitása",
+      "upgradeDesc": "A csomagja nem tartalmazza ezt. Frissítsen Pro Business csomagra a worldmonitor.app oldalon, majd adja meg újra az asztali kulcsát.",
+      "upgradeTabDesc": "Elérte a csomagja {{cap}} irányítópultos korlátját. Frissítsen Pro Business csomagra a worldmonitor.app oldalon, majd adja meg újra az asztali kulcsát.",
+      "upgradeCta": "Frissítés Pro Business csomagra"
     }
   },
   "popups": {

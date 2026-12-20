@@ -54,6 +54,10 @@ services:
       # desktop allocation. Nothing leaves the install until a user enters a
       # key. Set to "off" to disable the relay and the Settings entry.
       WORLDMONITOR_SELFHOST_RELAY: "${WORLDMONITOR_SELFHOST_RELAY:-}"
+      # Set to 1 to unlock every local dashboard capability (Pro panels, tab
+      # cap, export) without per-browser desktop keys. API-only surfaces
+      # (/api/v2/, MCP, OAuth) stay closed. See SELF_HOSTING.md.
+      SELFHOST_UNLOCK_ALL: "${SELFHOST_UNLOCK_ALL:-}"
       # Set to 1 when users reach this install over HTTPS through an outer
       # TLS proxy (nginx inside the container then sees plain http), so the
       # desktop-key cookie is marked Secure.

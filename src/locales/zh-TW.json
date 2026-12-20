@@ -3505,6 +3505,13 @@
       "clearing": "解除中",
       "justNow": "剛剛",
       "infoTooltip": "<strong>烏克蘭警報</strong><br>來自 Ubilling Aerial Alerts 的按州烏克蘭防空警報，每 15 秒輪詢一次。<br><br>不包括 2022 年持續有效警報（盧甘斯克州、塞瓦斯托波爾、克里米亞）和保留 90 秒已解除警報以防止閃爍。"
+    },
+    "selfHost": {
+      "lockedDesc": "此安裝為自託管。在設定中輸入桌面金鑰以解鎖 Pro。",
+      "lockedCta": "開啟設定",
+      "upgradeDesc": "您的套餐不包含此功能。請在 worldmonitor.app 升級到 Pro Business，然後重新輸入桌面金鑰。",
+      "upgradeTabDesc": "您已達到套餐 {{cap}} 個儀表盤的上限。請在 worldmonitor.app 升級到 Pro Business，然後重新輸入桌面金鑰。",
+      "upgradeCta": "升級到 Pro Business"
     }
   },
   "popups": {

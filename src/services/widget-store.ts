@@ -9,7 +9,7 @@ import {
   readBrowserKeySessionStatus,
   readLegacySessionKey,
 } from '@/services/browser-key-session';
-import { isSelfHostKeyUnlocked, subscribeSelfHostKey } from '@/services/self-host-key';
+import { isSelfHostKeyUnlocked, isSelfHostUnlockAll, subscribeSelfHostKey } from '@/services/self-host-key';
 
 const STORAGE_KEY = 'wm-custom-widgets';
 const MAX_WIDGETS = 10;
@@ -174,7 +174,7 @@ function notifyAccessChanged(): void {
 // message, a failed check) do not change access and are not forwarded.
 let selfHostUnlocked = false;
 subscribeSelfHostKey(() => {
-  const unlocked = isSelfHostKeyUnlocked();
+  const unlocked = isSelfHostKeyUnlocked() || isSelfHostUnlockAll();
   if (unlocked === selfHostUnlocked) return;
   selfHostUnlocked = unlocked;
   notifyAccessChanged();
@@ -287,7 +287,8 @@ export function isProUser(): boolean {
     isProWidgetEnabled() ||
     getAuthState().user?.role === 'pro' ||
     isEntitled() ||
-    isSelfHostKeyUnlocked()
+    isSelfHostKeyUnlocked() ||
+    isSelfHostUnlockAll()
   );
 }
 

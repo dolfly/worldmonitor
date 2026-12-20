@@ -28,7 +28,7 @@ export interface GateCopy {
  * with paid evidence must never see a fresh upsell, so these reuse the same
  * `components.billingState.*` strings as the payment banner and panel CTAs
  * (`Panel.gatedCtaEntry`). Returns null for the reasons each surface must
- * resolve with its own copy (ANONYMOUS and the free-tier default).
+ * resolve with its own copy (ANONYMOUS, self-host and the free-tier default).
  */
 export function billingAwareGateCopy(reason: PanelGateReason): GateCopy | null {
   switch (reason) {
@@ -45,10 +45,35 @@ export function billingAwareGateCopy(reason: PanelGateReason): GateCopy | null {
   }
 }
 
+/**
+ * Self-host locked-surface copy. `SELF_HOST_KEY` guides a no-key browser to
+ * Settings' desktop-key entry; `SELF_HOST_UPGRADE` tells a Pro-key browser the
+ * takeaway needs Pro Business. The tab cap passes `cap` to keep its count in
+ * the copy.
+ */
+export function selfHostGateCopy(reason: PanelGateReason, cap?: number): GateCopy | null {
+  switch (reason) {
+    case PanelGateReason.SELF_HOST_KEY:
+      return { icon: lockSvg, desc: t('components.selfHost.lockedDesc'), cta: t('components.selfHost.lockedCta') };
+    case PanelGateReason.SELF_HOST_UPGRADE:
+      return {
+        icon: upgradeSvg,
+        desc: cap === undefined
+          ? t('components.selfHost.upgradeDesc')
+          : t('components.selfHost.upgradeTabDesc', { cap: String(cap) }),
+        cta: t('components.selfHost.upgradeCta'),
+      };
+    default:
+      return null;
+  }
+}
+
 /** Export-specific copy: shared billing-aware branches plus this surface's own sign-in/upgrade cases. */
 export function exportGateCopy(reason: PanelGateReason): GateCopy {
   const billing = billingAwareGateCopy(reason);
   if (billing) return billing;
+  const selfHost = selfHostGateCopy(reason);
+  if (selfHost) return selfHost;
   if (reason === PanelGateReason.ANONYMOUS) {
     return { icon: lockSvg, desc: t('components.exportGate.signedOutDesc'), cta: t('premium.signIn') };
   }

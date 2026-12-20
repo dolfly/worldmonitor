@@ -31,6 +31,9 @@ function inputs(overrides: Partial<ExportGateInputs> = {}): ExportGateInputs {
   return {
     gateActive: true,
     desktopKeyPresent: false,
+    selfHosted: false,
+    selfHostUnlockAll: false,
+    selfHostKeyPlanFamily: null,
     authPending: false,
     signedIn: true,
     features: { tier: 0, dataExport: false, maxDashboards: 3 },
@@ -198,6 +201,62 @@ describe('resolveTabCap — billing-aware lock reasons (#4771)', () => {
     assert.deepEqual(
       resolveTabCap(inputs({ signedIn: false, features: null, billingState: 'on_hold' }), 3),
       { allowed: false, cap: 3, reason: 'anonymous' },
+    );
+  });
+});
+
+describe('resolveTabCap — self-host (R2/R4)', () => {
+  const selfHost = (overrides: Partial<ExportGateInputs> = {}) => inputs({
+    selfHosted: true,
+    signedIn: false,
+    features: null,
+    ...overrides,
+  });
+
+  it('unlock-all → uncapped whatever the tab count', () => {
+    assert.deepEqual(
+      resolveTabCap(selfHost({ selfHostUnlockAll: true }), 99),
+      { allowed: true, cap: null, pendingActivation: false },
+    );
+  });
+
+  it('no key → the free cap of 3 with the self_host_key reason', () => {
+    assert.deepEqual(
+      resolveTabCap(selfHost(), 3),
+      { allowed: false, cap: 3, reason: 'self_host_key' },
+    );
+    assert.equal(resolveTabCap(selfHost(), 2).allowed, true);
+  });
+
+  it('a pro desktop key caps at 10 and denies with self_host_upgrade', () => {
+    assert.deepEqual(
+      resolveTabCap(selfHost({ selfHostKeyPlanFamily: 'pro' }), 9),
+      { allowed: true, cap: 10, pendingActivation: false },
+    );
+    assert.deepEqual(
+      resolveTabCap(selfHost({ selfHostKeyPlanFamily: 'pro' }), 10),
+      { allowed: false, cap: 10, reason: 'self_host_upgrade' },
+    );
+  });
+
+  it('a pro_business desktop key caps at 25', () => {
+    assert.deepEqual(
+      resolveTabCap(selfHost({ selfHostKeyPlanFamily: 'pro_business' }), 25),
+      { allowed: false, cap: 25, reason: 'self_host_upgrade' },
+    );
+  });
+
+  it('an enterprise desktop key is uncapped', () => {
+    assert.deepEqual(
+      resolveTabCap(selfHost({ selfHostKeyPlanFamily: 'enterprise' }), 500),
+      { allowed: true, cap: null, pendingActivation: false },
+    );
+  });
+
+  it('a self-host key cap applies even before the catalog probe (plan family is authoritative)', () => {
+    assert.deepEqual(
+      resolveTabCap(selfHost({ gateActive: false, selfHostKeyPlanFamily: 'pro' }), 10),
+      { allowed: false, cap: 10, reason: 'self_host_upgrade' },
     );
   });
 });

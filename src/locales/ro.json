@@ -3563,6 +3563,13 @@
       "clearing": "se anulează",
       "justNow": "acum",
       "infoTooltip": "<strong>Sirene Ucraina</strong><br>Alerte de raid aerian per-județ din Ucraina via Ubilling Aerial Alerts, monitorizate la fiecare 15 secunde.<br><br>Exclud alertele permanente din 2022 (județul Luhansk, Sevastopol, Crimeea) și mențin alertele anulate timp de 90 de secunde pentru a preveni oscilații."
+    },
+    "selfHost": {
+      "lockedDesc": "Această instalare este auto-găzduită. Introduceți o cheie desktop în Setări pentru a debloca Pro.",
+      "lockedCta": "Deschideți Setările",
+      "upgradeDesc": "Planul dvs. nu include această funcție. Faceți upgrade la Pro Business pe worldmonitor.app, apoi reintroduceți cheia desktop.",
+      "upgradeTabDesc": "Ați atins limita de {{cap}} tablouri de bord a planului dvs. Faceți upgrade la Pro Business pe worldmonitor.app, apoi reintroduceți cheia desktop.",
+      "upgradeCta": "Upgrade la Pro Business"
     }
   },
   "popups": {

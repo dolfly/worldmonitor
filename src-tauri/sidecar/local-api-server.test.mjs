@@ -5077,6 +5077,7 @@ const SELFHOST_PREMIUM_PATH = '/api/market/v1/analyze-stock';
 const SELFHOST_FREE_PATH = '/api/market/v1/list-market-quotes';
 const SELFHOST_ENV_KEYS = [
   'WORLDMONITOR_SELFHOST_RELAY',
+  'SELFHOST_UNLOCK_ALL',
   'WORLDMONITOR_PUBLIC_HTTPS',
   'WORLDMONITOR_API_KEY',
   'WORLDMONITOR_VALID_KEYS',
@@ -5267,6 +5268,8 @@ test('selfhost-key: POST with an active key sets an HttpOnly SameSite=Strict coo
     assert.equal(response.status, 200);
     assert.equal(response.json.enabled, true);
     assert.equal(response.json.status, 'active');
+    assert.equal(response.json.planFamily, 'pro', 'the cloud verdict plan family rides through');
+    assert.equal(response.json.unlockAll, false);
     assert.equal(response.json.stale, false);
     assert.ok(response.json.verifiedAt >= before && response.json.verifiedAt <= Date.now());
     assert.equal(response.headers['cache-control'], 'no-store');
@@ -5361,9 +5364,31 @@ test('selfhost-key: GET without a cookie reports none and calls nothing', async 
   await withSelfHostSidecar(async ({ cloud, port }) => {
     const response = await selfHostRequest(port, '/api/selfhost-key');
     assert.equal(response.status, 200);
-    assert.deepEqual(response.json, { enabled: true, status: 'none', stale: false, verifiedAt: null });
+    assert.deepEqual(response.json, { enabled: true, status: 'none', stale: false, verifiedAt: null, unlockAll: false });
     assert.equal(cloud.statusCalls.length, 0);
   });
+});
+
+test('selfhost-key: SELFHOST_UNLOCK_ALL=1 rides on every answer, key or not', async () => {
+  await withSelfHostSidecar(async ({ cloud, port }) => {
+    const none = await selfHostRequest(port, '/api/selfhost-key');
+    assert.equal(none.status, 200);
+    assert.equal(none.json.unlockAll, true);
+    assert.equal(none.json.status, 'none');
+    assert.equal(cloud.statusCalls.length, 0);
+
+    const posted = await postSelfHostKey(port, SELFHOST_ACTIVE_KEY);
+    assert.equal(posted.json.unlockAll, true);
+    assert.equal(posted.json.status, 'active');
+    assert.equal(posted.json.planFamily, 'pro');
+  }, { env: { SELFHOST_UNLOCK_ALL: '1' } });
+
+  await withSelfHostSidecar(async ({ cloud, port }) => {
+    const disabled = await selfHostRequest(port, '/api/selfhost-key');
+    assert.equal(disabled.json.unlockAll, true);
+    assert.equal(disabled.json.status, 'disabled');
+    assert.equal(cloud.statusCalls.length, 0);
+  }, { env: { SELFHOST_UNLOCK_ALL: '1', WORLDMONITOR_SELFHOST_RELAY: 'off' } });
 });
 
 for (const outage of ['network', '503']) {
@@ -5378,11 +5403,11 @@ for (const outage of ['network', '503']) {
         : { code: 503, headers: { 'Retry-After': '30' }, body: { error: 'unavailable' } });
       const stale = await selfHostRequest(port, '/api/selfhost-key', { headers: keyCookie(SELFHOST_ACTIVE_KEY) });
       assert.equal(stale.status, 200);
-      assert.deepEqual(stale.json, { enabled: true, status: 'active', stale: true, verifiedAt: posted.json.verifiedAt });
+      assert.deepEqual(stale.json, { enabled: true, status: 'active', stale: true, verifiedAt: posted.json.verifiedAt, planFamily: 'pro', unlockAll: false });
 
       const unknown = await selfHostRequest(port, '/api/selfhost-key', { headers: keyCookie(SELFHOST_LAPSED_KEY) });
       assert.equal(unknown.status, 200);
-      assert.deepEqual(unknown.json, { enabled: true, status: 'unavailable', stale: false, verifiedAt: null });
+      assert.deepEqual(unknown.json, { enabled: true, status: 'unavailable', stale: false, verifiedAt: null, planFamily: null, unlockAll: false });
     });
   });
 }
@@ -5392,7 +5417,7 @@ test('selfhost-key: a cloud without the verdict route (404) reads as unavailable
     cloud.behavior.status = () => ({ code: 404, body: { error: 'Not found' } });
     const posted = await postSelfHostKey(port, SELFHOST_ACTIVE_KEY);
     assert.equal(posted.status, 200);
-    assert.deepEqual(posted.json, { enabled: true, status: 'unavailable', stale: false, verifiedAt: null });
+    assert.deepEqual(posted.json, { enabled: true, status: 'unavailable', stale: false, verifiedAt: null, planFamily: null, unlockAll: false });
     assert.equal(posted.headers['set-cookie'], undefined);
     const got = await selfHostRequest(port, '/api/selfhost-key', { headers: keyCookie(SELFHOST_ACTIVE_KEY) });
     assert.equal(got.status, 200);
@@ -5534,7 +5559,7 @@ test('selfhost-key: DELETE clears the cookie', async () => {
       headers: { 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'same-origin', ...keyCookie(SELFHOST_ACTIVE_KEY) },
     });
     assert.equal(response.status, 200);
-    assert.deepEqual(response.json, { enabled: true, status: 'none', stale: false, verifiedAt: null });
+    assert.deepEqual(response.json, { enabled: true, status: 'none', stale: false, verifiedAt: null, unlockAll: false });
     const cookie = parseSetCookie(response);
     assert.equal(cookie.name, 'wm-desktop-key');
     assert.equal(cookie.value, '');
@@ -5564,7 +5589,7 @@ test('selfhost-key: the route is absent outside docker mode', async () => {
 
 test('selfhost-key: the operator off switch disables the setting and the relay with no cloud call', async () => {
   await withSelfHostSidecar(async ({ cloud, port }) => {
-    const disabled = { enabled: false, status: 'disabled', stale: false, verifiedAt: null };
+    const disabled = { enabled: false, status: 'disabled', stale: false, verifiedAt: null, unlockAll: false };
     const get = await selfHostRequest(port, '/api/selfhost-key', { headers: keyCookie(SELFHOST_ACTIVE_KEY) });
     assert.equal(get.status, 200);
     assert.deepEqual(get.json, disabled);

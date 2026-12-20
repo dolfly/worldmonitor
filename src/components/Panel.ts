@@ -1467,6 +1467,18 @@ export class Panel {
           desc: t('components.billingState.lapsedDesc'),
           cta: t('components.billingState.resubscribe'),
         };
+      case PanelGateReason.SELF_HOST_KEY:
+        return {
+          icon: lockSvg,
+          desc: t('components.selfHost.lockedDesc'),
+          cta: t('components.selfHost.lockedCta'),
+        };
+      case PanelGateReason.SELF_HOST_UPGRADE:
+        return {
+          icon: upgradeSvg,
+          desc: t('components.selfHost.upgradeDesc'),
+          cta: t('components.selfHost.upgradeCta'),
+        };
       default:
         return null;
     }

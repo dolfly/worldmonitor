@@ -32,6 +32,9 @@ function inputs(overrides: Partial<ExportGateInputs> = {}): ExportGateInputs {
   return {
     gateActive: true,
     desktopKeyPresent: false,
+    selfHosted: false,
+    selfHostUnlockAll: false,
+    selfHostKeyPlanFamily: null,
     authPending: false,
     signedIn: true,
     features: { tier: 1, dataExport: false },
@@ -160,6 +163,85 @@ describe('resolveAvailableExportFormats — catalog-backed export menu', () => {
       resolveAvailableExportFormats(inputs({
         features: { tier: 0, dataExport: false, maxDashboards: 3, exportFormats: ['csv'] },
       })),
+      [],
+    );
+  });
+});
+
+describe('resolveExportGate — self-host (R3/R4)', () => {
+  const selfHost = (overrides: Partial<ExportGateInputs> = {}) => inputs({
+    selfHosted: true,
+    signedIn: false,
+    features: null,
+    ...overrides,
+  });
+
+  it('unlock-all → unlocked', () => {
+    assert.deepEqual(
+      resolveExportGate(selfHost({ selfHostUnlockAll: true })),
+      { locked: false, pendingActivation: false },
+    );
+  });
+
+  it('no key → locked with self_host_key', () => {
+    assert.deepEqual(
+      resolveExportGate(selfHost()),
+      { locked: true, reason: 'self_host_key' },
+    );
+  });
+
+  it('a pro_business desktop key → unlocked', () => {
+    assert.equal(
+      resolveExportGate(selfHost({ selfHostKeyPlanFamily: 'pro_business' })).locked,
+      false,
+    );
+  });
+
+  it('an enterprise desktop key → unlocked', () => {
+    assert.equal(
+      resolveExportGate(selfHost({ selfHostKeyPlanFamily: 'enterprise' })).locked,
+      false,
+    );
+  });
+
+  it('a pro desktop key → locked with self_host_upgrade, never deferred behind the catalog probe', () => {
+    assert.deepEqual(
+      resolveExportGate(selfHost({ selfHostKeyPlanFamily: 'pro' })),
+      { locked: true, reason: 'self_host_upgrade' },
+    );
+    assert.deepEqual(
+      resolveExportGate(selfHost({ gateActive: false, selfHostKeyPlanFamily: 'pro' })),
+      { locked: true, reason: 'self_host_upgrade' },
+    );
+  });
+
+  it('resolveExportLock is the same chain without the activation gate', () => {
+    assert.equal(resolveExportLock(selfHost({ selfHostUnlockAll: true })), null);
+    assert.equal(resolveExportLock(selfHost({ selfHostKeyPlanFamily: 'pro_business' })), null);
+    assert.equal(resolveExportLock(selfHost({ selfHostKeyPlanFamily: 'pro' })), 'self_host_upgrade');
+    assert.equal(resolveExportLock(selfHost()), 'self_host_key');
+  });
+});
+
+describe('resolveAvailableExportFormats — self-host', () => {
+  const selfHost = (overrides: Partial<ExportGateInputs> = {}) => inputs({
+    selfHosted: true,
+    signedIn: false,
+    features: null,
+    ...overrides,
+  });
+
+  it('unlock-all exposes every format', () => {
+    assert.deepEqual(resolveAvailableExportFormats(selfHost({ selfHostUnlockAll: true })), ['csv', 'json', 'pdf']);
+  });
+
+  it('a pro_business key exposes every format; a pro key exposes none', () => {
+    assert.deepEqual(
+      resolveAvailableExportFormats(selfHost({ selfHostKeyPlanFamily: 'pro_business' })),
+      ['csv', 'json', 'pdf'],
+    );
+    assert.deepEqual(
+      resolveAvailableExportFormats(selfHost({ selfHostKeyPlanFamily: 'pro' })),
       [],
     );
   });

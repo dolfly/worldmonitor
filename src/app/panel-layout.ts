@@ -1681,6 +1681,7 @@ export class PanelLayoutManager implements AppModule {
         const onAction = resolveGateAction(reason, {
           panelKey: key,
           openAuthModal: () => this.ctx.authModal?.open(),
+          openSelfHostSettings: () => this.ctx.unifiedSettings?.open('api-keys'),
         });
         gatedPanel.showGatedCta(reason, onAction);
         gatedPanel.bindContentPrincipal(principal);
@@ -2332,7 +2333,10 @@ export class PanelLayoutManager implements AppModule {
     const reason = auth.user
       ? resolveBillingAwareGateReason(PanelGateReason.FREE_TIER)
       : PanelGateReason.ANONYMOUS;
-    const onAction = resolveGateAction(reason, { openAuthModal: () => this.ctx.authModal?.open() });
+    const onAction = resolveGateAction(reason, {
+      openAuthModal: () => this.ctx.authModal?.open(),
+      openSelfHostSettings: () => this.ctx.unifiedSettings?.open('api-keys'),
+    });
     loadFocusUi().then(
       (ui) => {
         if (this.ctx.isDestroyed) return;
@@ -3468,7 +3472,10 @@ export class PanelLayoutManager implements AppModule {
     const reason = exportLockToGateReason(verdict.reason);
     this.panelTabBar?.setAddLock({
       copy: tabCapGateCopy(reason, verdict.cap),
-      onAction: resolveGateAction(reason, { openAuthModal: () => this.ctx.authModal?.open() }),
+      onAction: resolveGateAction(reason, {
+        openAuthModal: () => this.ctx.authModal?.open(),
+        openSelfHostSettings: () => this.ctx.unifiedSettings?.open('api-keys'),
+      }),
     });
     return verdict;
   }
@@ -5492,6 +5499,7 @@ export class PanelLayoutManager implements AppModule {
         this.analystFloatingHud?.close('control');
       },
       shouldOpen: () => !this.ctx.isDestroyed,
+      openSelfHostSettings: () => this.ctx.unifiedSettings?.open('api-keys'),
     });
   }
 

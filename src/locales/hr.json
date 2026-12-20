@@ -3638,6 +3638,13 @@
       "clearing": "javljanje all-clear statusa",
       "justNow": "upravo sada",
       "infoTooltip": "<strong>Sirene u Ukrajini</strong><br>Upozorenja na zračne napade po oblasti iz Ubilling Aerial Alerts, provjera svakih 15 sekundi.<br><br>Isključuje trajna upozorenja iz 2022. (Luhanska oblast, Sevastopolj, Krim) i čuva obrisana upozorenja 90 sekundi da bi se izbjeglo treperenje."
+    },
+    "selfHost": {
+      "lockedDesc": "Ova je instalacija samohostirana. Unesite ključ za radnu površinu u Postavkama da otključate Pro.",
+      "lockedCta": "Otvori Postavke",
+      "upgradeDesc": "Vaš plan ne uključuje ovo. Nadogradite na Pro Business na worldmonitor.app, a zatim ponovno unesite ključ za radnu površinu.",
+      "upgradeTabDesc": "Dosegli ste ograničenje od {{cap}} nadzornih ploča svog plana. Nadogradite na Pro Business na worldmonitor.app, a zatim ponovno unesite ključ za radnu površinu.",
+      "upgradeCta": "Nadogradi na Pro Business"
     }
   },
   "popups": {

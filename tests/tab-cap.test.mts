@@ -34,6 +34,7 @@ function inputs(overrides: Partial<ExportGateInputs> = {}): ExportGateInputs {
     selfHosted: false,
     selfHostUnlockAll: false,
     selfHostKeyPlanFamily: null,
+    selfHostAccountPlanFamily: null,
     authPending: false,
     signedIn: true,
     features: { tier: 0, dataExport: false, maxDashboards: 3 },
@@ -257,6 +258,25 @@ describe('resolveTabCap — self-host (R2/R4)', () => {
     assert.deepEqual(
       resolveTabCap(selfHost({ gateActive: false, selfHostKeyPlanFamily: 'pro' }), 10),
       { allowed: false, cap: 10, reason: 'self_host_upgrade' },
+    );
+  });
+
+  it('a signed-in local account (DO-685 R10) caps by its plan', () => {
+    assert.deepEqual(
+      resolveTabCap(selfHost({ selfHostAccountPlanFamily: 'pro' }), 9),
+      { allowed: true, cap: 10, pendingActivation: false },
+    );
+    assert.deepEqual(
+      resolveTabCap(selfHost({ selfHostAccountPlanFamily: 'pro' }), 10),
+      { allowed: false, cap: 10, reason: 'self_host_upgrade' },
+    );
+    assert.deepEqual(
+      resolveTabCap(selfHost({ selfHostAccountPlanFamily: 'pro_business' }), 25),
+      { allowed: false, cap: 25, reason: 'self_host_upgrade' },
+    );
+    assert.deepEqual(
+      resolveTabCap(selfHost({ selfHostAccountPlanFamily: 'enterprise' }), 500),
+      { allowed: true, cap: null, pendingActivation: false },
     );
   });
 });

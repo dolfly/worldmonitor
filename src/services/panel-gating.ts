@@ -18,6 +18,7 @@ import { getSubscription, openBillingPortal, prereserveBillingPortalTab } from '
 import { deriveBillingUxState, getBillingGateOverride, getReactivationHref } from './billing-state';
 import { getEntitlementState } from './entitlements';
 import { openExternalUrl } from './external-navigation';
+import { isLocalAccountUnlocked } from './local-account';
 import type { ClientEntitlementBelief } from './premium-denial';
 import { getSecretState } from './runtime-config';
 import { isSelfHosted, isSelfHostKeyUnlocked, isSelfHostUnlockAll } from './self-host-key';
@@ -61,7 +62,7 @@ export function hasPremiumAccess(authState?: AuthSession): boolean {
 }
 
 /** Which arm of `hasPremiumAccess` answered. `none` means no arm did. */
-export type PremiumAccessGrant = 'api_key' | 'self_host_key' | 'self_host_unlock_all' | 'pro_user' | 'auth_role' | 'none';
+export type PremiumAccessGrant = 'api_key' | 'self_host_key' | 'self_host_unlock_all' | 'local_account' | 'pro_user' | 'auth_role' | 'none';
 
 /**
  * The same union as `hasPremiumAccess`, reported rather than collapsed.
@@ -89,6 +90,7 @@ export function readPremiumAccessGrant(authState?: AuthSession): PremiumAccessGr
   // signed-in account.
   if (isSelfHostKeyUnlocked()) return 'self_host_key';
   if (isSelfHostUnlockAll()) return 'self_host_unlock_all';
+  if (isLocalAccountUnlocked()) return 'local_account';
   if (isProUser()) return 'pro_user';
   if (authState?.user?.role === 'pro') return 'auth_role';
   return 'none';

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import http, { createServer } from 'node:http';
 import https from 'node:https';
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import dns from 'node:dns/promises';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
@@ -1544,6 +1544,343 @@ async function relayToCloudWithSelfHostKey(requestUrl, req, context, key) {
   return response;
 }
 
+// ── Self-host local accounts (DO-685 R10) ────────────────────────────────
+// Docker self-host has no Clerk (auth) and no Convex (entitlement). This is a
+// minimal built-in account layer: operator-local register/login/session signed
+// with WM_SESSION_SECRET, and a per-account plan (free/pro/pro_business/
+// enterprise) that drives the FRONTEND gates (premium panels, tab cap, export).
+// It never relays anything to the cloud and only exists in docker mode, so the
+// hosted site and the desktop app are untouched.
+//
+// Accounts are stored in the operator's own Redis (the same UPSTASH_REDIS_REST_*
+// the rate limiters use), keyed by a SHA-256 of the normalized email. Passwords
+// are scrypt-hashed with a per-account salt and compared in constant time.
+const ACCOUNT_SESSION_COOKIE = 'wm-account';
+const ACCOUNT_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const ACCOUNT_SESSION_PREFIX = 'wma_';
+const ACCOUNT_KEY_PREFIX = 'selfhost-account:email:';
+const ACCOUNT_PLANS = new Set(['free', 'pro', 'pro_business', 'enterprise']);
+// Plans that unlock the same frontend surfaces a desktop key of that family
+// unlocks. `free` and anything unknown fall through to the default gate.
+const ACCOUNT_UNLOCK_PLANS = new Set(['pro', 'pro_business', 'enterprise']);
+const ACCOUNT_EMAIL_MAX = 254;
+const ACCOUNT_PASSWORD_MIN = 8;
+const ACCOUNT_PASSWORD_MAX = 128;
+const ACCOUNT_BODY_MAX_BYTES = 4096;
+const ACCOUNT_RATE_LIMIT = 10;
+const ACCOUNT_RATE_WINDOW_MS = 60_000;
+const ACCOUNT_REGISTER_ROUTE = '/api/selfhost-account/register';
+const ACCOUNT_LOGIN_ROUTE = '/api/selfhost-account/login';
+const ACCOUNT_LOGOUT_ROUTE = '/api/selfhost-account/logout';
+const ACCOUNT_ME_ROUTE = '/api/selfhost-account/me';
+
+function accountSecret() {
+  const secret = process.env.WM_SESSION_SECRET;
+  if (!secret || secret.length < 32) {
+    throw new Error('WM_SESSION_SECRET must be set (min 32 chars)');
+  }
+  return secret;
+}
+
+function accountBase64Url(buf) {
+  return Buffer.from(buf).toString('base64url');
+}
+
+function accountBase64UrlToBuffer(value) {
+  return Buffer.from(value, 'base64url');
+}
+
+/** Sign an account session with WM_SESSION_SECRET (Node HMAC, not Web Crypto). */
+function issueAccountSessionToken(account) {
+  const payload = {
+    iat: Date.now(),
+    exp: Date.now() + ACCOUNT_SESSION_TTL_MS,
+    n: randomBytes(8).toString('hex'),
+    sub: account.id,
+    email: account.email,
+    plan: account.plan,
+  };
+  const body = accountBase64Url(Buffer.from(JSON.stringify(payload), 'utf8'));
+  const sig = createHmac('sha256', accountSecret()).update(body).digest('base64url');
+  return { token: `${ACCOUNT_SESSION_PREFIX}${body}.${sig}`, exp: payload.exp };
+}
+
+/**
+ * Validate an account session token: prefix, constant-time HMAC, canonical
+ * base64url re-encode, parse, exp in the future, and known plan. Returns the
+ * account identity on success, null on ANY failure (fail closed).
+ */
+function validateAccountSessionToken(token) {
+  if (typeof token !== 'string' || !token.startsWith(ACCOUNT_SESSION_PREFIX)) return null;
+  const tail = token.slice(ACCOUNT_SESSION_PREFIX.length);
+  const dot = tail.indexOf('.');
+  if (dot < 0) return null;
+  const body = tail.slice(0, dot);
+  const sig = tail.slice(dot + 1);
+  if (!body || !sig) return null;
+
+  let provided;
+  try {
+    provided = accountBase64UrlToBuffer(sig);
+  } catch {
+    return null;
+  }
+  // Canonical base64url: re-encoding the decoded bytes must reproduce `sig`.
+  if (accountBase64Url(provided) !== sig) return null;
+
+  let expected;
+  try {
+    expected = Buffer.from(createHmac('sha256', accountSecret()).update(body).digest());
+  } catch {
+    return null;
+  }
+  if (expected.length !== provided.length || !timingSafeEqual(expected, provided)) return null;
+
+  let payload;
+  try {
+    payload = JSON.parse(accountBase64UrlToBuffer(body).toString('utf8'));
+  } catch {
+    return null;
+  }
+  if (typeof payload?.exp !== 'number' || !Number.isFinite(payload.exp)) return null;
+  if (Date.now() >= payload.exp) return null;
+  if (typeof payload?.email !== 'string' || !ACCOUNT_PLANS.has(payload?.plan)) return null;
+  return { id: payload.sub, email: payload.email, plan: payload.plan };
+}
+
+function accountCookieHeader(req, context, value, maxAgeSeconds) {
+  const forwardedHttps = String(req.headers['x-forwarded-proto'] || '')
+    .split(',').some((hop) => hop.trim().toLowerCase() === 'https');
+  const pageHttps = [req.headers.origin, req.headers.referer]
+    .some((v) => String(v || '').trim().toLowerCase().startsWith('https://'));
+  const secure = context.publicHttps || forwardedHttps || pageHttps;
+  return `${ACCOUNT_SESSION_COOKIE}=${encodeURIComponent(value)}; Path=/; Max-Age=${maxAgeSeconds}; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`;
+}
+
+function readAccountCookie(req) {
+  const raw = req.headers.cookie;
+  if (typeof raw !== 'string') return null;
+  for (const part of raw.split(';')) {
+    const trimmed = part.trim();
+    if (!trimmed.startsWith(`${ACCOUNT_SESSION_COOKIE}=`)) continue;
+    const value = trimmed.slice(ACCOUNT_SESSION_COOKIE.length + 1);
+    try {
+      return value.includes('%') ? decodeURIComponent(value) : value;
+    } catch {
+      return value;
+    }
+  }
+  return null;
+}
+
+function normalizeAccountEmail(value) {
+  if (typeof value !== 'string') return null;
+  const email = value.trim().toLowerCase();
+  if (!email || email.length > ACCOUNT_EMAIL_MAX) return null;
+  const at = email.lastIndexOf('@');
+  if (at <= 0 || at === email.length - 1) return null;
+  return email;
+}
+
+function accountKey(email) {
+  return `${ACCOUNT_KEY_PREFIX}${createHash('sha256').update(email).digest('hex')}`;
+}
+
+function hashAccountPassword(password, saltHex) {
+  // `saltHex` is the hex string stored on the account row; both hashing and
+  // verification must feed scrypt the SAME decoded bytes, or a round-trip
+  // produces a different hash and every login fails closed.
+  return scryptSync(password, Buffer.from(saltHex, 'hex'), 64).toString('hex');
+}
+
+function verifyAccountPassword(password, stored) {
+  // Format: `<salt-hex>$<hash-hex>`. Any malformed row fails closed.
+  const sep = stored?.indexOf('$');
+  if (typeof stored !== 'string' || sep <= 0) return false;
+  const saltHex = stored.slice(0, sep);
+  const hashHex = stored.slice(sep + 1);
+  if (!saltHex || !hashHex) return false;
+  let candidate;
+  try {
+    candidate = Buffer.from(hashAccountPassword(password, saltHex), 'hex');
+  } catch {
+    return false;
+  }
+  let expected;
+  try {
+    expected = Buffer.from(hashHex, 'hex');
+  } catch {
+    return false;
+  }
+  return expected.length === candidate.length && timingSafeEqual(expected, candidate);
+}
+
+/** Operator plan overrides (`SELFHOST_LOCAL_PLANS=email=plan,...`). */
+function localAccountPlanOverrides() {
+  const overrides = new Map();
+  const raw = process.env.SELFHOST_LOCAL_PLANS || '';
+  for (const part of raw.split(',')) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const eq = trimmed.indexOf('=');
+    if (eq <= 0) continue;
+    const email = normalizeAccountEmail(trimmed.slice(0, eq));
+    const plan = trimmed.slice(eq + 1).trim();
+    if (email && ACCOUNT_UNLOCK_PLANS.has(plan)) overrides.set(email, plan);
+  }
+  return overrides;
+}
+
+function defaultAccountPlan() {
+  const plan = (process.env.SELFHOST_DEFAULT_PLAN || 'free').trim();
+  return ACCOUNT_PLANS.has(plan) ? plan : 'free';
+}
+
+function resolveAccountPlan(account, overrides) {
+  return overrides.get(account.email.toLowerCase()) ?? account.plan ?? 'free';
+}
+
+async function accountRedisPipeline(commands) {
+  const url = process.env.UPSTASH_REDIS_REST_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (!url || !token) return null;
+  try {
+    const resp = await fetch(`${url}/pipeline`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        'User-Agent': 'worldmonitor-sidecar/1.0',
+      },
+      body: JSON.stringify(commands),
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!resp.ok) return null;
+    const entries = await resp.json();
+    if (!Array.isArray(entries) || entries.length !== commands.length) return null;
+    return entries;
+  } catch {
+    return null;
+  }
+}
+
+async function readAccount(email) {
+  const key = accountKey(email);
+  const entries = await accountRedisPipeline([['GET', key]]);
+  const entry = entries?.[0];
+  if (!entry || typeof entry !== 'object' || entry.error !== undefined) return null;
+  if (entry.result === null || entry.result === undefined) return undefined;
+  try {
+    return JSON.parse(entry.result);
+  } catch {
+    return null;
+  }
+}
+
+async function createAccount(email, passwordHash) {
+  const key = accountKey(email);
+  const account = { id: randomBytes(16).toString('hex'), email, passwordHash, plan: defaultAccountPlan(), createdAt: Date.now() };
+  const entries = await accountRedisPipeline([['SET', key, JSON.stringify(account), 'NX']]);
+  const entry = entries?.[0];
+  if (!entry || typeof entry !== 'object' || entry.error !== undefined) return null;
+  return entry.result === 'OK' ? account : { exists: true };
+}
+
+function accountSessionJson(account, status = 200, extraHeaders = {}) {
+  return json(
+    account === null || account === undefined
+      ? { enabled: true, account: null }
+      : { enabled: true, account: { email: account.email, plan: account.plan } },
+    status,
+    { 'Cache-Control': 'no-store', ...extraHeaders },
+  );
+}
+
+function accountErrorJson(message, status, extraHeaders = {}) {
+  return json({ error: message }, status, { 'Cache-Control': 'no-store', ...extraHeaders });
+}
+
+async function handleSelfHostAccount(req, context, pathname) {
+  if (context.mode !== 'docker') return json({ error: 'Not found' }, 404);
+  const method = req.method ?? 'GET';
+  const overrides = localAccountPlanOverrides();
+
+  if (method === 'GET' && pathname === ACCOUNT_ME_ROUTE) {
+    const token = readAccountCookie(req);
+    const account = token ? validateAccountSessionToken(token) : null;
+    if (account) account.plan = resolveAccountPlan(account, overrides);
+    return accountSessionJson(account);
+  }
+
+  if (method === 'POST') {
+    if (pathname === ACCOUNT_LOGOUT_ROUTE) {
+      return accountSessionJson(null, 200, { 'Set-Cookie': accountCookieHeader(req, context, '', 0) });
+    }
+    if (pathname === ACCOUNT_REGISTER_ROUTE || pathname === ACCOUNT_LOGIN_ROUTE) {
+      const allowed = clientWithinLimit(req, context.selfHostAccountLimits, ACCOUNT_RATE_LIMIT, ACCOUNT_RATE_WINDOW_MS);
+      if (!allowed.ok) {
+        return accountErrorJson('too_many_requests', 429, { 'Retry-After': String(allowed.retryAfterSeconds) });
+      }
+      const contentType = String(req.headers['content-type'] || '');
+      if (!/^application\/json\s*(;|$)/i.test(contentType)) {
+        return accountErrorJson('Content-Type must be application/json', 415);
+      }
+      let raw;
+      try {
+        raw = await readBody(req, ACCOUNT_BODY_MAX_BYTES);
+      } catch (err) {
+        if (err?.code !== 'EBODYTOOLARGE') throw err;
+        return accountErrorJson('body too large', 413);
+      }
+      let parsed = {};
+      if (raw?.length) {
+        try {
+          parsed = JSON.parse(raw.toString('utf8'));
+        } catch {
+          return accountErrorJson('invalid_json', 400);
+        }
+      }
+      const email = normalizeAccountEmail(parsed?.email);
+      const password = typeof parsed?.password === 'string' ? parsed.password : '';
+      if (!email) return accountErrorJson('invalid_email', 400);
+      if (password.length < ACCOUNT_PASSWORD_MIN || password.length > ACCOUNT_PASSWORD_MAX) {
+        return accountErrorJson('invalid_password', 400);
+      }
+
+      if (pathname === ACCOUNT_REGISTER_ROUTE) {
+        const salt = randomBytes(16).toString('hex');
+        const created = await createAccount(email, `${salt}$${hashAccountPassword(password, salt)}`);
+        if (created === null) return accountErrorJson('service_unavailable', 503);
+        if (created.exists) return accountErrorJson('account_exists', 409);
+        const plan = resolveAccountPlan(created, overrides);
+        const issued = issueAccountSessionToken({ ...created, plan });
+        return accountSessionJson(
+          { email: created.email, plan },
+          200,
+          { 'Set-Cookie': accountCookieHeader(req, context, issued.token, Math.floor(ACCOUNT_SESSION_TTL_MS / 1000)) },
+        );
+      }
+
+      // login
+      const stored = await readAccount(email);
+      if (stored === undefined) return accountErrorJson('invalid_credentials', 401);
+      if (stored === null) return accountErrorJson('service_unavailable', 503);
+      if (!verifyAccountPassword(password, stored.passwordHash)) {
+        return accountErrorJson('invalid_credentials', 401);
+      }
+      const plan = resolveAccountPlan(stored, overrides);
+      const issued = issueAccountSessionToken({ ...stored, plan });
+      return accountSessionJson(
+        { email: stored.email, plan },
+        200,
+        { 'Set-Cookie': accountCookieHeader(req, context, issued.token, Math.floor(ACCOUNT_SESSION_TTL_MS / 1000)) },
+      );
+    }
+  }
+
+  return accountErrorJson('Method not allowed', 405);
+}
+
 function pickModule(pathname, routes) {
   const apiPath = pathname.startsWith('/api') ? pathname.slice(4) || '/' : pathname;
 
@@ -1953,6 +2290,7 @@ function resolveConfig(options = {}) {
     selfHostVerdicts: new Map(),
     selfHostVerdictChecks: new Map(),
     selfHostPostLimits: new Map(),
+    selfHostAccountLimits: new Map(),
     rssProxyLimits: new Map(),
     allowPrivateRemoteBase,
     allowPrivateFetchOrigins,
@@ -2647,6 +2985,11 @@ async function dispatch(requestUrl, req, routes, context) {
     return handleSelfHostKey(req, context, selfHostKey);
   }
 
+  // Self-host local accounts (DO-685 R10): docker-only register/login/session.
+  if (requestUrl.pathname.startsWith('/api/selfhost-account')) {
+    return handleSelfHostAccount(req, context, requestUrl.pathname);
+  }
+
   // Self-host relay (KTD6): ahead of local handlers, which cannot validate a
   // desktop key without Convex. A separate decision from cloudFallback, which
   // stays off in docker mode.
@@ -3100,6 +3443,12 @@ export const __testing__ = {
     _ollamaIdleTimeoutMs = ms;
   },
   parseDesktopKeyVerdict,
+  normalizeAccountEmail,
+  hashAccountPassword,
+  verifyAccountPassword,
+  issueAccountSessionToken,
+  validateAccountSessionToken,
+  resolveAccountPlan,
   setSelfHostVerdictTtlMs(ms) {
     selfHostVerdictTtlMs = ms;
   },

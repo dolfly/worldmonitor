@@ -35,6 +35,7 @@ function inputs(overrides: Partial<ExportGateInputs> = {}): ExportGateInputs {
     selfHosted: false,
     selfHostUnlockAll: false,
     selfHostKeyPlanFamily: null,
+    selfHostAccountPlanFamily: null,
     authPending: false,
     signedIn: true,
     features: { tier: 1, dataExport: false },
@@ -215,6 +216,22 @@ describe('resolveExportGate — self-host (R3/R4)', () => {
     );
   });
 
+  it('a signed-in local account (DO-685 R10) follows its plan the same way', () => {
+    assert.deepEqual(
+      resolveExportGate(selfHost({ selfHostAccountPlanFamily: 'pro_business' })),
+      { locked: false, pendingActivation: false },
+    );
+    assert.deepEqual(
+      resolveExportGate(selfHost({ selfHostAccountPlanFamily: 'pro' })),
+      { locked: true, reason: 'self_host_upgrade' },
+    );
+    // A free local account (plan family null) is still the signed-out self-host state.
+    assert.deepEqual(
+      resolveExportGate(selfHost({ selfHostAccountPlanFamily: null })),
+      { locked: true, reason: 'self_host_key' },
+    );
+  });
+
   it('resolveExportLock is the same chain without the activation gate', () => {
     assert.equal(resolveExportLock(selfHost({ selfHostUnlockAll: true })), null);
     assert.equal(resolveExportLock(selfHost({ selfHostKeyPlanFamily: 'pro_business' })), null);
@@ -242,6 +259,17 @@ describe('resolveAvailableExportFormats — self-host', () => {
     );
     assert.deepEqual(
       resolveAvailableExportFormats(selfHost({ selfHostKeyPlanFamily: 'pro' })),
+      [],
+    );
+  });
+
+  it('a signed-in local account (DO-685 R10) exposes formats by its plan', () => {
+    assert.deepEqual(
+      resolveAvailableExportFormats(selfHost({ selfHostAccountPlanFamily: 'pro_business' })),
+      ['csv', 'json', 'pdf'],
+    );
+    assert.deepEqual(
+      resolveAvailableExportFormats(selfHost({ selfHostAccountPlanFamily: 'pro' })),
       [],
     );
   });

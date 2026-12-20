@@ -174,6 +174,44 @@ services:
         condition: service_started
     restart: unless-stopped
 
+  # Opt-in: `docker compose --profile digest up -d` runs the self-hosted
+  # alert digest service (DO-682 · R5). It reads operator-authored rules from
+  # config/alerts.json (copy config/alerts.example.json first) and delivers a
+  # scheduled digest over webhook and/or email. The AI summary uses the
+  # operator's own OPENROUTER_API_KEY / OLLAMA_API_URL, so LLM spend is on the
+  # operator, not on World Monitor.
+  digest-notifications:
+    build:
+      context: .
+      dockerfile: Dockerfile.digest-notifications-local
+    image: ghcr.io/koala73/worldmonitor-digest-notifications:${WM_IMAGE_TAG:-main}
+    container_name: worldmonitor-digest-notifications
+    init: true
+    profiles: ["digest"]
+    volumes:
+      - ./config:/config:ro
+    environment:
+      DIGEST_LOCAL_CONFIG: "/config/alerts.json"
+      UPSTASH_REDIS_REST_URL: "http://redis-rest:80"
+      UPSTASH_REDIS_REST_TOKEN: "${REDIS_TOKEN:?REDIS_TOKEN required — generate with: openssl rand -hex 32}"
+      SEED_INTERVAL_SECONDS: "${SEED_INTERVAL_SECONDS:-1800}"
+      AI_DIGEST_ENABLED: "${AI_DIGEST_ENABLED:-1}"
+      # Email channel (Resend). Leave empty to use webhook-only rules.
+      RESEND_API_KEY: "${RESEND_API_KEY:-}"
+      RESEND_FROM_BRIEF: "${RESEND_FROM_BRIEF:-}"
+      # AI digest provider (operator key). OpenRouter is the default chain;
+      # OLLAMA_API_URL selects a local Ollama endpoint instead.
+      OPENROUTER_API_KEY: "${OPENROUTER_API_KEY:-}"
+      OLLAMA_API_URL: "${OLLAMA_API_URL:-}"
+      OLLAMA_MODEL: "${OLLAMA_MODEL:-}"
+      # Set to 1 to let rules POST to private/reserved webhook targets (e.g. an
+      # internal LAN service). Off by default: the SSRF guard blocks them.
+      DIGEST_LOCAL_ALLOW_PRIVATE_WEBHOOKS: "${DIGEST_LOCAL_ALLOW_PRIVATE_WEBHOOKS:-0}"
+    depends_on:
+      redis-rest:
+        condition: service_started
+    restart: unless-stopped
+
   redis:
     image: docker.io/redis:7-alpine
     container_name: worldmonitor-redis

@@ -25,6 +25,10 @@ src-tauri/sidecar/node
 *.pem
 docker-compose.override.yml
 secrets/
+# The self-hosted alert-digest rules are runtime bind-mounted (compose mounts
+# ./config read-only), never baked into an image; keep the example out of the
+# app image's `COPY . .`.
+config/
 *.md
 !README.md
 !CHANGELOG.md

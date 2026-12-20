@@ -5,12 +5,14 @@ name: Publish self-hosted Docker images
 # api.worldmonitor.app backend. It is not the image docker-compose.yml's
 # self-hosting stack builds.
 #
-# This workflow publishes the four images that stack needs, built from the
+# This workflow publishes the five images that stack needs, built from the
 # same Dockerfiles docker-compose.yml builds locally:
 #   worldmonitor-selfhosted -> Dockerfile (nginx + the bundled Node API sidecar)
 #   worldmonitor-ais-relay  -> Dockerfile.relay
 #   worldmonitor-redis-rest -> docker/Dockerfile.redis-rest
 #   worldmonitor-seeders    -> Dockerfile.seeders (the opt-in `seeders` profile)
+#   worldmonitor-digest-notifications -> Dockerfile.digest-notifications-local
+#                                        (the opt-in `digest` profile)
 # so self-hosting with docker-compose.yml can pull instead of building.
 #
 # Two kinds of run, tagged differently on purpose:
@@ -56,6 +58,9 @@ on:
       - 'Dockerfile'
       - 'Dockerfile.relay'
       - 'Dockerfile.seeders'
+      - 'Dockerfile.digest-notifications-local'
+      - 'scripts/seed-alert-digest-local.mjs'
+      - 'scripts/lib/local-digest-*.mjs'
       - 'docker/**'
       - '.dockerignore'
       - 'docker-compose.yml'
@@ -108,6 +113,10 @@ jobs:
             smoke: false
           - image: worldmonitor-seeders
             dockerfile: Dockerfile.seeders
+            context: .
+            smoke: false
+          - image: worldmonitor-digest-notifications
+            dockerfile: Dockerfile.digest-notifications-local
             context: .
             smoke: false
 
@@ -298,7 +307,7 @@ jobs:
           TITLE: 'Self-hosted Docker rebuild of dev failed'
         run: |
           set -euo pipefail
-          body="The ${GITHUB_EVENT_NAME}-triggered rebuild of the self-hosted images (ghcr.io/koala73/worldmonitor-selfhosted, -ais-relay, -redis-rest, -seeders) failed, so the \`dev\` tag may lag the compose file on \`dev\`.
+          body="The ${GITHUB_EVENT_NAME}-triggered rebuild of the self-hosted images (ghcr.io/koala73/worldmonitor-selfhosted, -ais-relay, -redis-rest, -seeders, -digest-notifications) failed, so the \`dev\` tag may lag the compose file on \`dev\`.
 
           Run: ${RUN_URL}
           Commit: ${GITHUB_SHA}

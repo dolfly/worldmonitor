@@ -1,0 +1,29 @@
+{
+  "_comment": "Self-hosted alert digest rules (DO-682 · R5). Copy this file to config/alerts.json and edit. Each rule produces a scheduled digest from the Redis story accumulator and delivers it over webhook and/or email. See docs/audits/self-host-alert-digest-design.md.",
+  "rules": [
+    {
+      "id": "ops-daily",
+      "name": "Ops daily brief",
+      "variant": "full",
+      "lang": "en",
+      "digestMode": "daily",
+      "digestHour": 8,
+      "digestTimezone": "Asia/Shanghai",
+      "sensitivity": "high",
+      "aiDigestEnabled": true,
+      "countries": [],
+      "beats": [],
+      "channels": [
+        {
+          "type": "webhook",
+          "url": "https://hooks.example.com/services/REPLACE_ME",
+          "signingSecret": "REPLACE_ME_OR_OMIT_THIS_FIELD"
+        },
+        {
+          "type": "email",
+          "to": "ops@example.com"
+        }
+      ]
+    }
+  ]
+}

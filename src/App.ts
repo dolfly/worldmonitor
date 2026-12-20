@@ -50,6 +50,7 @@ import { enableFlightRuntime, stopLoadedFlightHistoryCleanup } from '@/services/
 import { enableVesselRuntime, stopLoadedVesselHistoryCleanup } from '@/services/military-vessels-lazy';
 import { getBrowserTesterKey, isProUser, isProTierResolved, loadWidgets, subscribeWidgetAccess } from '@/services/widget-store';
 import { startSelfHostKeyService } from '@/services/self-host-key';
+import { startLocalAccountService } from '@/services/local-account';
 import { mlWorker } from '@/services/ml-worker';
 import { getAiFlowSettings, subscribeAiFlowChange, isHeadlineMemoryEnabled } from '@/services/ai-flow-settings';
 import { startLearning } from '@/services/country-instability';
@@ -2661,6 +2662,10 @@ export class App {
     // Self-hosted installs: ask the sidecar for the desktop-key verdict. Never
     // awaited; a no-op on worldmonitor.app and in the desktop app.
     startSelfHostKeyService();
+
+    // Self-hosted installs: ask the sidecar for the local account (DO-685 R10).
+    // Never awaited; a no-op on worldmonitor.app and in the desktop app.
+    startLocalAccountService();
 
     window.addEventListener(I18N_RESOURCES_LOADED_EVENT, this.handleI18nResourcesLoaded);
 

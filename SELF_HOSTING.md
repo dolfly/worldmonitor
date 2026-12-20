@@ -103,8 +103,19 @@ Sign-in stays off on the stock image. It needs the frontend built with `VITE_CLE
 | `WORLDMONITOR_PUBLIC_HTTPS` | unset | Set to `1` when users reach the install over HTTPS through an outer TLS proxy, so the cookie is marked `Secure`. Without it, the cookie is `Secure` only when nginx sees `X-Forwarded-Proto: https`. |
 | `SELFHOST_UNLOCK_ALL` | unset | Set to `1` to unlock every local dashboard capability — Pro panels, the dashboard tab cap and data export — for every visitor without per-browser desktop keys. API-only surfaces (`/api/v2/`, MCP, OAuth) stay closed, and nothing is forwarded to the cloud. LLM spend stays on your operator keys. |
 | `SELFHOST_LLM_DAILY_QUOTA` | unset | Daily cap on dashboard-AI (direct LLM) calls in this install, applied per client IP for anonymous sessions and per operator key. Unset keeps the built-in defaults — 50/day/IP for the anonymous country-brief route, 5000/day/key for operator keys. `0` denies every direct-LLM call. |
+| `SELFHOST_DEFAULT_PLAN` | `free` | Plan assigned to new local-account registrations (see [Local accounts](#local-accounts)): `free`, `pro`, `pro_business`, or `enterprise`. |
+| `SELFHOST_LOCAL_PLANS` | unset | Operator plan grants for local accounts, `email=plan,...` (e.g. `admin@example.com=pro_business`). Evaluated when a session is minted or `/me` is read, so changing it and recreating the container takes effect on the next load. |
 
 Both variables are passed through `docker-compose.yml`. Native installs set them in the sidecar's environment.
+
+## Local accounts
+
+Docker mode ships a minimal built-in account layer so a self-hosted install can register and sign in without Clerk or Convex. Accounts are stored in the operator's Redis; passwords are scrypt-hashed; sessions are `wma_` HMAC tokens signed with `WM_SESSION_SECRET` and delivered as an HttpOnly `wm-account` cookie. Only the operator can grant a paid plan — there is no checkout — via `SELFHOST_LOCAL_PLANS` (or `SELFHOST_DEFAULT_PLAN` for new registrations):
+
+- `POST /api/selfhost-account/register` and `POST /api/selfhost-account/login` issue the session; `GET /api/selfhost-account/me` reports the current account and plan; `POST /api/selfhost-account/logout` clears it.
+- A signed-in account's plan unlocks the same frontend surfaces a desktop key does: `pro` unlocks Pro panels and a 10-tab cap, `pro_business` adds data export and 25 tabs, `enterprise` is uncapped. `free` behaves like a signed-out self-host visitor.
+- Premium panel **data** still flows through a desktop-key relay (cloud) or `SELFHOST_UNLOCK_ALL`; a local account only changes the frontend gates, never what the cloud serves.
+- The routes 404 outside docker mode, so the hosted site and the desktop app are unaffected.
 
 ## Native installs (without Docker)
 

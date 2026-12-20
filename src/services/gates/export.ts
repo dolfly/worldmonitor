@@ -18,6 +18,7 @@ import type { AuthSession } from '../auth-state';
 import { getSubscription } from '../billing';
 import { deriveBillingUxState } from '../billing-state';
 import { getEntitlementState } from '../entitlements';
+import { getLocalAccountPlanFamily } from '../local-account';
 import { PanelGateReason } from '../panel-gating';
 import { getSecretState } from '../runtime-config';
 import { getSelfHostKeyPlanFamily, isSelfHosted, isSelfHostUnlockAll } from '../self-host-key';
@@ -66,6 +67,7 @@ function readExportGateInputs(authState: AuthSession): ExportGateInputs {
     selfHosted: isSelfHosted(),
     selfHostUnlockAll: isSelfHostUnlockAll(),
     selfHostKeyPlanFamily: getSelfHostKeyPlanFamily(),
+    selfHostAccountPlanFamily: getLocalAccountPlanFamily(),
     authPending: authState.isPending,
     signedIn: Boolean(authState.user),
     features: entitlement

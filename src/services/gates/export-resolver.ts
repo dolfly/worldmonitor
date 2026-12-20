@@ -103,6 +103,8 @@ export interface ExportGateInputs {
   selfHostUnlockAll: boolean;
   /** Plan family of an unlocked self-host desktop key, or null. */
   selfHostKeyPlanFamily: SelfHostKeyPlanFamily | null;
+  /** Plan family of a signed-in self-host local account (DO-685 R10), or null. */
+  selfHostAccountPlanFamily: SelfHostKeyPlanFamily | null;
   /** Clerk auth still resolving (the boot default — auth-state.ts:19). */
   authPending: boolean;
   signedIn: boolean;
@@ -154,6 +156,12 @@ export function resolveExportLock(input: ExportGateInputs): ExportGateLockReason
   if (input.selfHostKeyPlanFamily !== null) {
     return SELF_HOST_EXPORT_PLANS.has(input.selfHostKeyPlanFamily) ? null : 'self_host_upgrade';
   }
+  // A signed-in local account's plan is a direct statement (DO-685 R10), so it
+  // answers export the same way a desktop key does: pro_business/enterprise
+  // export, pro does not.
+  if (input.selfHostAccountPlanFamily !== null) {
+    return SELF_HOST_EXPORT_PLANS.has(input.selfHostAccountPlanFamily) ? null : 'self_host_upgrade';
+  }
   if (input.authPending) return null;
   if (!input.signedIn) return input.selfHosted ? 'self_host_key' : 'anonymous';
 
@@ -197,6 +205,9 @@ export function resolveAvailableExportFormats(input: ExportGateInputs): DataExpo
   if (input.selfHostUnlockAll) return allExportFormats();
   if (input.selfHostKeyPlanFamily !== null) {
     return SELF_HOST_EXPORT_PLANS.has(input.selfHostKeyPlanFamily) ? allExportFormats() : [];
+  }
+  if (input.selfHostAccountPlanFamily !== null) {
+    return SELF_HOST_EXPORT_PLANS.has(input.selfHostAccountPlanFamily) ? allExportFormats() : [];
   }
   if (!input.gateActive || input.desktopKeyPresent || input.authPending) {
     return allExportFormats();
@@ -285,6 +296,11 @@ export function resolveTabCap(input: ExportGateInputs, currentTabCount: number):
   if (input.selfHostUnlockAll) return UNCAPPED;
   if (input.selfHostKeyPlanFamily !== null) {
     const cap = selfHostTabCap(input.selfHostKeyPlanFamily);
+    if (cap === null || cap < 0) return UNCAPPED;
+    return decideSelfHostKeyTabCap(currentTabCount, cap);
+  }
+  if (input.selfHostAccountPlanFamily !== null) {
+    const cap = selfHostTabCap(input.selfHostAccountPlanFamily);
     if (cap === null || cap < 0) return UNCAPPED;
     return decideSelfHostKeyTabCap(currentTabCount, cap);
   }

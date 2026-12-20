@@ -27,6 +27,9 @@ services:
         VITE_LIVE_MEDIA_PANELS_ENABLED: "${VITE_LIVE_MEDIA_PANELS_ENABLED:-true}"
         VITE_COUNTRY_OVERRIDES_URL: "${VITE_COUNTRY_OVERRIDES_URL:-}"
         VITE_PMTILES_URL: "${VITE_PMTILES_URL:-}"
+        # Empty string = self-hosted (root-relative entry links). Unset = the
+        # upstream public origin. See SELF_HOSTING.md and src/config/site-origin.ts.
+        VITE_SITE_ORIGIN: "${VITE_SITE_ORIGIN-https://www.worldmonitor.app}"
     image: ghcr.io/koala73/worldmonitor-selfhosted:${WM_IMAGE_TAG:-main}
     container_name: worldmonitor
     ports:

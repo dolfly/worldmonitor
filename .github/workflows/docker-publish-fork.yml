@@ -1,0 +1,146 @@
+name: Publish fork Docker image
+
+# dolfly/worldmonitor fork only. Builds the self-hosted app image (the root
+# Dockerfile — nginx + the bundled Node API sidecar, the same image
+# docker-compose.yml's `worldmonitor` service builds) and publishes it as
+# ghcr.io/dolfly/worldmonitor with the fork tag scheme:
+#
+#   v<upstream version>-<short sha>   e.g. v2.11.11-1833f3de
+#   latest                            the newest published build
+#
+# `latest` moves only on a push to main (post-merge) or an explicit manual
+# dispatch; the version tag is published on every run. CT131 pulls this image
+# instead of building from source.
+#
+# Unlike upstream's docker-publish*.yml this publishes a single amd64 image
+# (the CT131 deploy target is x86_64) and has no cron: the fork only needs the
+# image when a change is pushed, and manual dispatch covers repairs and the
+# pre-merge verification build.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: docker-publish-fork-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Compute version and image tags
+        id: meta
+        run: |
+          VERSION="$(jq -r .version package.json)"
+          SHORT_SHA="$(git rev-parse --short HEAD)"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+
+          TAGS="ghcr.io/dolfly/worldmonitor:v${VERSION}-${SHORT_SHA}"
+          if [ "$GITHUB_REF" = "refs/heads/main" ] || [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            TAGS="$(printf '%s\n%s' "$TAGS" 'ghcr.io/dolfly/worldmonitor:latest')"
+          fi
+          {
+            echo "tags<<EOF"
+            echo "$TAGS"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Build once into the local daemon so the next step can actually run the
+      # image. Attestations are unsupported by the docker exporter, hence
+      # provenance/sbom off here; the publish step below sets both.
+      - name: Build the amd64 image for the pre-push smoke test
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          file: Dockerfile
+          push: false
+          load: true
+          provenance: false
+          sbom: false
+          platforms: linux/amd64
+          tags: worldmonitor-smoke:candidate
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # The Dockerfile's own assertions prove files are non-empty, not that the
+      # server serves them. Run the image and request the SPA entry and the
+      # sidecar liveness route before pushing anything.
+      - name: Smoke the image before publishing it
+        run: |
+          set -euo pipefail
+          docker run -d --name wm-smoke -p 8080:8080 \
+            -e WM_SESSION_SECRET="$(openssl rand -hex 32)" \
+            worldmonitor-smoke:candidate
+
+          cleanup() {
+            echo "--- container logs ---"
+            docker logs wm-smoke 2>&1 | tail -50 || true
+            docker rm -f wm-smoke >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          # nginx + the sidecar are up well within this budget; the loop is for
+          # the runner, not the server.
+          for _ in $(seq 1 60); do
+            if curl -fsS -o /dev/null http://127.0.0.1:8080/; then
+              break
+            fi
+            sleep 1
+          done
+
+          failed=""
+          # `/` proves the SPA entry is served; `/api/sidecar-health` proves
+          # both nginx and the Node sidecar are up (the same probe the
+          # Dockerfile HEALTHCHECK uses).
+          for path in / /api/sidecar-health; do
+            code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8080${path}")"
+            if [ "$code" != "200" ]; then
+              echo "::error::GET ${path} returned ${code}, expected 200"
+              failed="yes"
+            elif [ -z "$(curl -fsS "http://127.0.0.1:8080${path}")" ]; then
+              echo "::error::GET ${path} returned 200 with an empty body"
+              failed="yes"
+            else
+              echo "GET ${path} -> 200"
+            fi
+          done
+
+          if [ -n "$failed" ]; then
+            echo "::error::Image smoke test failed; nothing will be published."
+            exit 1
+          fi
+
+      - name: Build and push the fork image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          file: Dockerfile
+          push: true
+          provenance: mode=max
+          sbom: true
+          platforms: linux/amd64
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=v${{ steps.meta.outputs.version }}-${{ steps.meta.outputs.short_sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

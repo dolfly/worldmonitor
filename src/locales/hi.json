@@ -3603,6 +3603,13 @@
       "clearing": "स्पष्ट हो रहा है",
       "justNow": "अभी-अभी",
       "infoTooltip": "<strong>यूक्रेन सायरन</strong><br>Ubilling Aerial Alerts के माध्यम से प्रति-ओब्लास्ट यूक्रेनी वायु-हमले की सतर्कता, हर 15 सेकंड में पोल की जाती है।<br><br>2022 की निरंतर स्टैंडिंग सतर्कताओं (लुहांस्क ओब्लास्ट, सेवास्तोपोल, क्रीमिया) को छोड़ता है और चमकना रोकने के लिए स्पष्ट सतर्कताओं को 90 सेकंड के लिए रखता है।"
+    },
+    "selfHost": {
+      "lockedDesc": "This install is self-hosted. Enter a desktop key in Settings to unlock Pro.",
+      "lockedCta": "Open Settings",
+      "upgradeDesc": "Your plan doesn't include this. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
+      "upgradeTabDesc": "You've reached your plan's {{cap}}-dashboard limit. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
+      "upgradeCta": "Upgrade to Pro Business"
     }
   },
   "popups": {

@@ -14,6 +14,8 @@ export interface LaunchWidgetBuilderHooks {
   onBeforeOpen?: () => void;
   /** Optional guard checked after async chunk import; return false to abort a stale launch. */
   shouldOpen?: () => boolean;
+  /** Opens Settings at the desktop-key section for the self-host gate reason. */
+  openSelfHostSettings?: () => void;
 }
 
 export type WidgetBuilderLaunchOutcome = 'opened' | 'gated' | 'stale' | 'failed';
@@ -32,7 +34,11 @@ export async function launchWidgetBuilder(
   if (reason !== PanelGateReason.NONE) {
     trackGateHit('widget-builder');
     hooks.onBeforeOpen?.();
-    resolveGateAction(reason, { panelKey: 'widget-builder', openAuthModal })();
+    resolveGateAction(reason, {
+      panelKey: 'widget-builder',
+      openAuthModal,
+      openSelfHostSettings: hooks.openSelfHostSettings ?? openAuthModal,
+    })();
     return 'gated';
   }
   const isStaleOrSignedOut = (): boolean => {
@@ -50,7 +56,11 @@ export async function launchWidgetBuilder(
     if (postReason !== PanelGateReason.NONE) {
       trackGateHit('widget-builder');
       hooks.onBeforeOpen?.();
-      resolveGateAction(postReason, { panelKey: 'widget-builder', openAuthModal })();
+      resolveGateAction(postReason, {
+        panelKey: 'widget-builder',
+        openAuthModal,
+        openSelfHostSettings: hooks.openSelfHostSettings ?? openAuthModal,
+      })();
       return 'gated';
     }
     hooks.onBeforeOpen?.();

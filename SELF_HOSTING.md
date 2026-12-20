@@ -101,6 +101,7 @@ Sign-in stays off on the stock image. It needs the frontend built with `VITE_CLE
 |---|---|---|
 | `WORLDMONITOR_SELFHOST_RELAY` | on | Set to `off` to disable forwarding and the desktop key setting. The setting then says the operator has disabled it. |
 | `WORLDMONITOR_PUBLIC_HTTPS` | unset | Set to `1` when users reach the install over HTTPS through an outer TLS proxy, so the cookie is marked `Secure`. Without it, the cookie is `Secure` only when nginx sees `X-Forwarded-Proto: https`. |
+| `SELFHOST_UNLOCK_ALL` | unset | Set to `1` to unlock every local dashboard capability — Pro panels, the dashboard tab cap and data export — for every visitor without per-browser desktop keys. API-only surfaces (`/api/v2/`, MCP, OAuth) stay closed, and nothing is forwarded to the cloud. LLM spend stays on your operator keys. |
 
 Both variables are passed through `docker-compose.yml`. Native installs set them in the sidecar's environment.
 

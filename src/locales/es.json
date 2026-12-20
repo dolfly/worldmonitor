@@ -3563,6 +3563,13 @@
       "clearing": "despejando",
       "justNow": "hace un momento",
       "infoTooltip": "<strong>Sirenas de Ucrania</strong><br>Alertas aéreas ucranianas por óblast en tiempo real vía Ubilling Aerial Alerts, consultadas cada 15 segundos.<br><br>Excluye alertas permanentes de 2022 (óblast de Luhansk, Sebastopol, Crimea) y mantiene alertas despejadas durante 90 segundos para evitar parpadeo."
+    },
+    "selfHost": {
+      "lockedDesc": "This install is self-hosted. Enter a desktop key in Settings to unlock Pro.",
+      "lockedCta": "Open Settings",
+      "upgradeDesc": "Your plan doesn't include this. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
+      "upgradeTabDesc": "You've reached your plan's {{cap}}-dashboard limit. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
+      "upgradeCta": "Upgrade to Pro Business"
     }
   },
   "popups": {

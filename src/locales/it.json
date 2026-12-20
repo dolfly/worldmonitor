@@ -3563,6 +3563,13 @@
       "clearing": "in corso di disattivazione",
       "justNow": "poco fa",
       "infoTooltip": "<strong>Sirene dell'Ucraina</strong><br>Segnali d'allarme aereo ucraini per oblast tramite Ubilling Aerial Alerts, interrogati ogni 15 secondi.<br><br>Esclude gli allarmi continuativi del 2022 (oblast di Luhansk, Sebastopoli, Crimea) e mantiene gli allarmi disattivati per 90 secondi per evitare sfarfallii."
+    },
+    "selfHost": {
+      "lockedDesc": "This install is self-hosted. Enter a desktop key in Settings to unlock Pro.",
+      "lockedCta": "Open Settings",
+      "upgradeDesc": "Your plan doesn't include this. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
+      "upgradeTabDesc": "You've reached your plan's {{cap}}-dashboard limit. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
+      "upgradeCta": "Upgrade to Pro Business"
     }
   },
   "popups": {

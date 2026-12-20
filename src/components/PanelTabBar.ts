@@ -3,7 +3,7 @@ import { t } from '@/services/i18n';
 import { PanelGateReason } from '@/services/panel-gating';
 import { lockSvg, upgradeSvg } from '@/components/gate-icons';
 import { isImeEnter, setTrustedHtml, trustedHtml } from '@/utils/dom-utils';
-import { billingAwareGateCopy, type GateCopy } from '@/components/ExportGateControl';
+import { billingAwareGateCopy, selfHostGateCopy, type GateCopy } from '@/components/ExportGateControl';
 
 export interface PanelTabBarCallbacks {
   onSelect(tabId: string): void;
@@ -69,6 +69,8 @@ export interface TabAddLock {
 export function tabCapGateCopy(reason: PanelGateReason, cap: number): GateCopy {
   const billing = billingAwareGateCopy(reason);
   if (billing) return billing;
+  const selfHost = selfHostGateCopy(reason, cap);
+  if (selfHost) return selfHost;
   if (reason === PanelGateReason.ANONYMOUS) {
     return {
       icon: lockSvg,

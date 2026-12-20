@@ -3592,6 +3592,13 @@
       "clearing": "czyszczenie",
       "justNow": "przed chwilą",
       "infoTooltip": "<strong>Syreny Alarmowe Ukrainy</strong><br>Alerty sygnalizacji przeciwlotniczej na Ukrainie dla poszczególnych obwodów za pośrednictwem Ubilling Aerial Alerts, ankietowane co 15 sekund.<br><br>Wyklucza ciągłe alerty obowiązujące z 2022 roku (obwód luhański, Sewastopol, Krym) i utrzymuje wyczyszczone alerty przez 90 sekund, aby zapobiec migotaniu."
+    },
+    "selfHost": {
+      "lockedDesc": "This install is self-hosted. Enter a desktop key in Settings to unlock Pro.",
+      "lockedCta": "Open Settings",
+      "upgradeDesc": "Your plan doesn't include this. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
+      "upgradeTabDesc": "You've reached your plan's {{cap}}-dashboard limit. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
+      "upgradeCta": "Upgrade to Pro Business"
     }
   },
   "popups": {

@@ -3650,6 +3650,13 @@
       "clearing": "جاري الإلغاء",
       "justNow": "منذ قليل",
       "infoTooltip": "<strong>صفارات الإنذار الأوكرانية</strong><br>تنبيهات غارات جوية أوكرانية حسب الأوبلاست عبر Ubilling Aerial Alerts، تُفحص كل 15 ثانية.<br><br>يستثني التنبيهات الثابتة المستمرة لعام 2022 (أوبلاست لوهانسك وسيفاستوبول وقرم) ويحتفظ بالتنبيهات الملغاة لمدة 90 ثانية لمنع الوميض."
+    },
+    "selfHost": {
+      "lockedDesc": "This install is self-hosted. Enter a desktop key in Settings to unlock Pro.",
+      "lockedCta": "Open Settings",
+      "upgradeDesc": "Your plan doesn't include this. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
+      "upgradeTabDesc": "You've reached your plan's {{cap}}-dashboard limit. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
+      "upgradeCta": "Upgrade to Pro Business"
     }
   },
   "popups": {

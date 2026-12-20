@@ -42,7 +42,32 @@ export type ExportGateLockReason =
   | 'payment_on_hold'
   | 'renewal_pending'
   | 'renewal_failed'
-  | 'lapsed';
+  | 'lapsed'
+  | 'self_host_key'
+  | 'self_host_upgrade';
+
+/**
+ * Coarse plan family of an unlocked self-host desktop key. Mirrors
+ * `api/desktop-key/status.ts` `DesktopKeyPlanFamily` as a client-side copy so
+ * this leaf never imports the self-host service.
+ */
+export type SelfHostKeyPlanFamily = 'pro' | 'pro_business' | 'api' | 'enterprise';
+
+/** Per-plan dashboard allowance for a self-host desktop key (catalog parity). */
+const SELF_HOST_TAB_CAPS: Partial<Record<SelfHostKeyPlanFamily, number>> = {
+  pro: 10,
+  pro_business: 25,
+  enterprise: -1,
+};
+
+/** Plans whose desktop key includes data export. */
+const SELF_HOST_EXPORT_PLANS = new Set<SelfHostKeyPlanFamily>(['pro_business', 'enterprise']);
+
+function selfHostTabCap(planFamily: SelfHostKeyPlanFamily | null): number | null {
+  if (planFamily === null) return null;
+  const cap = SELF_HOST_TAB_CAPS[planFamily];
+  return typeof cap === 'number' ? cap : null;
+}
 
 /** The entitlement fields the two chains read, from a LOADED snapshot. */
 export interface ExportGateFeatures {
@@ -72,6 +97,12 @@ export interface ExportGateInputs {
   gateActive: boolean;
   /** Desktop runtime with WORLDMONITOR_API_KEY configured. */
   desktopKeyPresent: boolean;
+  /** Self-hosted fork build (`VITE_SITE_ORIGIN=""`). */
+  selfHosted: boolean;
+  /** Operator unlock-all switch (`SELFHOST_UNLOCK_ALL=1`). */
+  selfHostUnlockAll: boolean;
+  /** Plan family of an unlocked self-host desktop key, or null. */
+  selfHostKeyPlanFamily: SelfHostKeyPlanFamily | null;
   /** Clerk auth still resolving (the boot default — auth-state.ts:19). */
   authPending: boolean;
   signedIn: boolean;
@@ -110,11 +141,21 @@ export type ExportGateVerdict =
  *      a stale row, so it still locks)
  *   7. otherwise        → LOCK, refined by billing state so a customer with
  *      stale paid evidence sees "update payment" instead of an upsell.
+ *
+ * Self-host branch (before the auth chain): the desktop-key verdict is a
+ * direct statement about the plan, so it answers even while Clerk never loads.
+ *   - unlock-all          → allow
+ *   - pro_business/enterprise key → allow (these plans include export)
+ *   - pro key             → LOCK, self_host_upgrade (Pro has no export)
  */
 export function resolveExportLock(input: ExportGateInputs): ExportGateLockReason | null {
   if (input.desktopKeyPresent) return null;
+  if (input.selfHostUnlockAll) return null;
+  if (input.selfHostKeyPlanFamily !== null) {
+    return SELF_HOST_EXPORT_PLANS.has(input.selfHostKeyPlanFamily) ? null : 'self_host_upgrade';
+  }
   if (input.authPending) return null;
-  if (!input.signedIn) return 'anonymous';
+  if (!input.signedIn) return input.selfHosted ? 'self_host_key' : 'anonymous';
 
   const features = input.features;
   if (features === null) return null;
@@ -132,7 +173,12 @@ export function resolveExportLock(input: ExportGateInputs): ExportGateLockReason
 export function resolveExportGate(input: ExportGateInputs): ExportGateVerdict {
   const reason = resolveExportLock(input);
   if (reason === null) return { locked: false, pendingActivation: false };
-  if (!input.gateActive) return { locked: false, pendingActivation: true };
+  // A self-host key's plan is a direct verdict from the cloud, so it is never
+  // deferred behind the catalog probe: a Pro key must not export just because
+  // the Pro Business catalog has not been probed yet.
+  if (!input.gateActive && reason !== 'self_host_upgrade') {
+    return { locked: false, pendingActivation: true };
+  }
   return { locked: true, reason };
 }
 
@@ -148,6 +194,10 @@ export function resolveExportGate(input: ExportGateInputs): ExportGateVerdict {
  * because it distinguishes Pro Business from Pro even though both are tier 1.
  */
 export function resolveAvailableExportFormats(input: ExportGateInputs): DataExportFormat[] {
+  if (input.selfHostUnlockAll) return allExportFormats();
+  if (input.selfHostKeyPlanFamily !== null) {
+    return SELF_HOST_EXPORT_PLANS.has(input.selfHostKeyPlanFamily) ? allExportFormats() : [];
+  }
   if (!input.gateActive || input.desktopKeyPresent || input.authPending) {
     return allExportFormats();
   }
@@ -205,6 +255,17 @@ function decideTabCap(
 }
 
 /**
+ * Cap from a self-host desktop key's plan. Unlike the entitlement chain this
+ * does not defer behind the catalog probe: the plan family is a direct cloud
+ * verdict, so a Pro key caps at 10 tabs whether or not the Pro Business
+ * catalog has been probed.
+ */
+function decideSelfHostKeyTabCap(currentTabCount: number, cap: number): TabCapVerdict {
+  if (currentTabCount < cap) return { allowed: true, cap, pendingActivation: false };
+  return { allowed: false, cap, reason: 'self_host_upgrade' };
+}
+
+/**
  * May this session create ANOTHER dashboard tab? Creation-only by construction:
  * the verdict carries no removal instruction, so a user sitting above their cap
  * (plan downgrade, allowance lowered, tabs created during a null-snapshot
@@ -221,8 +282,16 @@ function decideTabCap(
  */
 export function resolveTabCap(input: ExportGateInputs, currentTabCount: number): TabCapVerdict {
   if (input.desktopKeyPresent) return UNCAPPED;
+  if (input.selfHostUnlockAll) return UNCAPPED;
+  if (input.selfHostKeyPlanFamily !== null) {
+    const cap = selfHostTabCap(input.selfHostKeyPlanFamily);
+    if (cap === null || cap < 0) return UNCAPPED;
+    return decideSelfHostKeyTabCap(currentTabCount, cap);
+  }
   if (input.authPending) return UNCAPPED;
-  if (!input.signedIn) return decideTabCap(input, currentTabCount, FREE_TAB_CAP, 'anonymous');
+  if (!input.signedIn) {
+    return decideTabCap(input, currentTabCount, FREE_TAB_CAP, input.selfHosted ? 'self_host_key' : 'anonymous');
+  }
 
   const features = input.features;
   if (features === null) return UNCAPPED;

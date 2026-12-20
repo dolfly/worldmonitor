@@ -3115,6 +3115,13 @@
       "clearing": "aan het helderen",
       "justNow": "zojuist",
       "infoTooltip": "<strong>Oekraïense sirenes</strong><br>Luchtalarmalarmeringen per oblast in Oekraïne via Ubilling Aerial Alerts, gepeild om de 15 seconden.<br><br>Sluit voortdurende standaardalarmeringen uit 2022 uit (Loehansk oblast, Sebastopol, Krim) en houdt gewiste alarmeringen 90 seconden aan om te voorkomen dat het flikkert."
+    },
+    "selfHost": {
+      "lockedDesc": "This install is self-hosted. Enter a desktop key in Settings to unlock Pro.",
+      "lockedCta": "Open Settings",
+      "upgradeDesc": "Your plan doesn't include this. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
+      "upgradeTabDesc": "You've reached your plan's {{cap}}-dashboard limit. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
+      "upgradeCta": "Upgrade to Pro Business"
     }
   },
   "popups": {

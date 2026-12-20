@@ -1129,7 +1129,9 @@ export class EventHandlerManager implements AppModule {
             showToast(t('widgets.saveFailed'));
           });
         },
-      }, () => this.ctx.authModal?.open());
+      }, () => this.ctx.authModal?.open(), {
+        openSelfHostSettings: () => this.ctx.unifiedSettings?.open('api-keys'),
+      });
     }) as EventListener;
     this.ctx.container.addEventListener('wm:widget-modify', this.boundWidgetModifyHandler);
 
@@ -3015,7 +3017,10 @@ export class EventHandlerManager implements AppModule {
         onOpen: () => trackGateHit('export'),
         onAction: () => {
           if (lockedReason === null) return;
-          resolveGateAction(lockedReason, { openAuthModal: () => this.ctx.authModal?.open() })();
+          resolveGateAction(lockedReason, {
+            openAuthModal: () => this.ctx.authModal?.open(),
+            openSelfHostSettings: () => this.ctx.unifiedSettings?.open('api-keys'),
+          })();
         },
       });
       const headerRight = this.ctx.container.querySelector('.header-right');

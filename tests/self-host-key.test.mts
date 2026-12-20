@@ -13,7 +13,10 @@ import {
   SELF_HOST_KEY_GRACE_MS,
   SELF_HOST_KEY_REFRESH_MS,
   _resetSelfHostKeyForTests,
+  getSelfHostKeyPlanFamily,
   getSelfHostKeySnapshot,
+  isSelfHostUnlockAll,
+  isSelfHostedBuild,
   isSelfHostKeyUnlocked,
   noteSelfHostPremiumDenial,
   refreshSelfHostKey,
@@ -411,4 +414,57 @@ it('the hosted site never probes the self-host route', async () => {
   for (const host of ['localhost', '192.168.1.20', 'worldmonitor.example.org', 'notworldmonitor.app', 'worldmonitor.app.evil.test', undefined]) {
     assert.equal(isHostedWorldMonitorHost(host), false, String(host));
   }
+});
+
+describe('self-host build predicate', () => {
+  it('only an empty VITE_SITE_ORIGIN (relative entry links) is self-hosted', () => {
+    assert.equal(isSelfHostedBuild(''), true);
+    assert.equal(isSelfHostedBuild(undefined), false);
+    assert.equal(isSelfHostedBuild('https://www.worldmonitor.app'), false);
+    assert.equal(isSelfHostedBuild('https://example.com'), false);
+  });
+});
+
+describe('self-host plan family and unlock-all', () => {
+  it('exposes the plan family of an unlocked active verdict', async () => {
+    await bootWith(verdict('active', { planFamily: 'pro_business' }));
+    assert.equal(getSelfHostKeyPlanFamily(), 'pro_business');
+  });
+
+  it('reports null for a pro plan and for an api family (never a dashboard key)', async () => {
+    await bootWith(verdict('active', { planFamily: 'pro' }));
+    assert.equal(getSelfHostKeyPlanFamily(), 'pro');
+
+    h = install();
+    await bootWith(verdict('active', { planFamily: 'api' }));
+    assert.equal(getSelfHostKeyPlanFamily(), null, 'api-kind keys must never unlock the dashboard');
+  });
+
+  it('reports null for an active verdict without a plan family', async () => {
+    await bootWith(verdict('active'));
+    assert.equal(getSelfHostKeyPlanFamily(), null);
+  });
+
+  it('never reports a plan family for a locked or unknown browser', async () => {
+    await bootWith(verdict('lapsed', { planFamily: 'pro_business' }));
+    assert.equal(getSelfHostKeyPlanFamily(), null);
+  });
+
+  it('the unlock-all switch rides on the verdict and does not move the key unlock state', async () => {
+    await bootWith(verdict('none', { unlockAll: true }));
+    assert.equal(isSelfHostUnlockAll(), true);
+    assert.equal(isSelfHostKeyUnlocked(), false, 'unlock-all is not a desktop key');
+    assert.equal(getSelfHostKeySnapshot().unlock, 'locked');
+  });
+
+  it('unlock-all stays true when the relay is off (disabled verdict)', async () => {
+    await bootWith(verdict('disabled', { unlockAll: true }));
+    assert.equal(isSelfHostUnlockAll(), true);
+    assert.equal(isSelfHostKeyUnlocked(), false);
+  });
+
+  it('unlock-all defaults to false when the sidecar does not send it', async () => {
+    await bootWith(verdict('active'));
+    assert.equal(isSelfHostUnlockAll(), false);
+  });
 });

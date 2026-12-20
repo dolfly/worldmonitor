@@ -3505,6 +3505,13 @@
       "clearing": "解除中",
       "justNow": "刚刚",
       "infoTooltip": "<strong>乌克兰警报</strong><br>来自 Ubilling Aerial Alerts 的按州乌克兰防空警报，每 15 秒轮询一次。<br><br>不包括 2022 年持续有效警报（卢甘斯克州、塞瓦斯托波尔、克里米亚）和保留 90 秒已解除警报以防止闪烁。"
+    },
+    "selfHost": {
+      "lockedDesc": "This install is self-hosted. Enter a desktop key in Settings to unlock Pro.",
+      "lockedCta": "Open Settings",
+      "upgradeDesc": "Your plan doesn't include this. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
+      "upgradeTabDesc": "You've reached your plan's {{cap}}-dashboard limit. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
+      "upgradeCta": "Upgrade to Pro Business"
     }
   },
   "popups": {

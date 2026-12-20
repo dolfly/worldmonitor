@@ -3661,6 +3661,13 @@
       "clearing": "відбій",
       "justNow": "щойно",
       "infoTooltip": "<strong>Сирени України</strong><br>Повітряні тривоги по областях України через Ubilling Aerial Alerts, опитування кожні 15 секунд.<br><br>Виключає постійні тривоги 2022 року (Луганська область, Севастополь, Крим) та утримує відбої тривоги протягом 90 секунд, щоб запобігти миганню."
+    },
+    "selfHost": {
+      "lockedDesc": "This install is self-hosted. Enter a desktop key in Settings to unlock Pro.",
+      "lockedCta": "Open Settings",
+      "upgradeDesc": "Your plan doesn't include this. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
+      "upgradeTabDesc": "You've reached your plan's {{cap}}-dashboard limit. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
+      "upgradeCta": "Upgrade to Pro Business"
     }
   },
   "popups": {

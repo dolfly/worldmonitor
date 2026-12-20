@@ -58,6 +58,11 @@ services:
       # cap, export) without per-browser desktop keys. API-only surfaces
       # (/api/v2/, MCP, OAuth) stay closed. See SELF_HOSTING.md.
       SELFHOST_UNLOCK_ALL: "${SELFHOST_UNLOCK_ALL:-}"
+      # Optional daily cap on dashboard-AI (direct LLM) calls in this install.
+      # Applied per client IP (anonymous sessions) and per operator key. Unset
+      # keeps the built-in defaults (50/day/IP for the anonymous country-brief
+      # route, 5000/day/key for operator keys).
+      SELFHOST_LLM_DAILY_QUOTA: "${SELFHOST_LLM_DAILY_QUOTA:-}"
       # Set to 1 when users reach this install over HTTPS through an outer
       # TLS proxy (nginx inside the container then sees plain http), so the
       # desktop-key cookie is marked Secure.

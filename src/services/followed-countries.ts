@@ -49,6 +49,7 @@ import {
   isUnknownArgError,
   waitForConvexAuthForUser as _waitForConvexAuthForUser,
 } from './convex-client';
+import { isSelfHostProUnlocked as _isSelfHostProUnlocked } from './self-host-key';
 import type {
   FollowMutationResult as ServerFollowMutationResult,
   MergeAnonymousLocalResult as ServerMergeAnonymousLocalResult,
@@ -175,6 +176,8 @@ let _clerkUserGetter: ClerkUserGetter = () =>
 let _entitlementStateGetter: EntitlementStateGetter = () =>
   _getEntitlementState();
 let _hasTierFn: HasTierFn = (n) => _hasTier(n);
+/** Self-host Pro-equivalent unlock (DO-681 R6); false by default in tests. */
+let _selfHostProGetter: () => boolean = () => _isSelfHostProUnlocked();
 let _featureFlagOverride: boolean | null = null;
 let _convexClientGetter: () => Promise<ConvexClientLike | null> = async () =>
   (await _getConvexClient()) as ConvexClientLike | null;
@@ -213,6 +216,7 @@ export function _setDepsForTests(deps: {
   getCurrentClerkUser?: ClerkUserGetter | null;
   getEntitlementState?: EntitlementStateGetter | null;
   hasTier?: HasTierFn | null;
+  selfHostProUnlocked?: (() => boolean) | null;
   featureFlagEnabled?: boolean | null;
   convexClient?: ConvexClientLike | null | 'force-null';
   convexApi?: ConvexApiLike | null | 'force-null';
@@ -229,6 +233,10 @@ export function _setDepsForTests(deps: {
   }
   if (deps.hasTier !== undefined) {
     _hasTierFn = deps.hasTier ?? ((n) => _hasTier(n));
+  }
+  if (deps.selfHostProUnlocked !== undefined) {
+    _selfHostProGetter =
+      deps.selfHostProUnlocked ?? (() => _isSelfHostProUnlocked());
   }
   if (deps.featureFlagEnabled !== undefined) {
     _featureFlagOverride = deps.featureFlagEnabled;
@@ -273,6 +281,7 @@ export function _resetStateForTests(): void {
   _lastKnownSubscriptionSnapshot = null;
   _stopReactiveSubscription();
   _lastSeenUserId = null;
+  _selfHostProGetter = () => _isSelfHostProUnlocked();
   if (_visibilityRetryListener && typeof document !== 'undefined') {
     document.removeEventListener('visibilitychange', _visibilityRetryListener);
   }
@@ -551,6 +560,8 @@ function dispatchCapDrop(kept: number, dropped: number): void {
 /**
  * Returns the effective service-level entitlement state.
  *
+ *  - Self-host Pro-equivalent unlock (desktop key or operator
+ *    unlock-all) → `'pro'` (uncapped without a Clerk/Convex account).
  *  - Anonymous (no Clerk user) → `'free'` (NEVER `'loading'`; otherwise
  *    anon users would be permanently blocked because
  *    `getEntitlementState()` returns null without a Clerk session).
@@ -562,6 +573,9 @@ function dispatchCapDrop(kept: number, dropped: number): void {
  * entitlement loading.
  */
 export function serviceEntitlementState(): ServiceEntitlementState {
+  // Self-host Pro-equivalent unlock (desktop key or operator unlock-all)
+  // grants uncapped watchlist access without a Clerk/Convex account (R6).
+  if (_selfHostProGetter()) return 'pro';
   const user = _clerkUserGetter();
   if (!user) return 'free';
   const ent = _entitlementStateGetter();

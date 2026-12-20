@@ -68,7 +68,7 @@ A Pro or Pro Business subscriber can unlock Pro panels in their own browser with
 Native administration routes under `/api/local-` return `403` in Docker mode, including configuration updates, secret validation, and local status/debug controls. The internal sidecar token does not grant administrator access through nginx. Change operator settings through Compose environment variables or Docker secrets, then recreate the app container. Desktop administration remains available through the native app.
 
 - Only `GET /api/intelligence/v1/get-country-intel-brief` accepts that session as the authentication boundary. The handler still returns the shared (non-premium) brief.
-- Direct-LLM spend on that route is capped at 50 calls per UTC day per client IP. nginx stamps `X-Real-IP` from `$remote_addr`, so a caller cannot rotate the header to reset the cap. Rotating the session token also does not reset spend.
+- Direct-LLM spend on that route is capped at 50 calls per UTC day per client IP. nginx stamps `X-Real-IP` from `$remote_addr`, so a caller cannot rotate the header to reset the cap. Rotating the session token also does not reset spend. Set `SELFHOST_LLM_DAILY_QUOTA` to change this cap (and the operator-key direct-LLM cap) for the whole install; see the table below.
 - Every other premium route still requires an API key, a Clerk entitlement, or a relayed desktop key. Cloud deployments do not set `LOCAL_API_MODE=docker` and keep key plus entitlement enforcement on this route too.
 
 If another reverse proxy sits in front of the World Monitor container, set
@@ -102,6 +102,7 @@ Sign-in stays off on the stock image. It needs the frontend built with `VITE_CLE
 | `WORLDMONITOR_SELFHOST_RELAY` | on | Set to `off` to disable forwarding and the desktop key setting. The setting then says the operator has disabled it. |
 | `WORLDMONITOR_PUBLIC_HTTPS` | unset | Set to `1` when users reach the install over HTTPS through an outer TLS proxy, so the cookie is marked `Secure`. Without it, the cookie is `Secure` only when nginx sees `X-Forwarded-Proto: https`. |
 | `SELFHOST_UNLOCK_ALL` | unset | Set to `1` to unlock every local dashboard capability — Pro panels, the dashboard tab cap and data export — for every visitor without per-browser desktop keys. API-only surfaces (`/api/v2/`, MCP, OAuth) stay closed, and nothing is forwarded to the cloud. LLM spend stays on your operator keys. |
+| `SELFHOST_LLM_DAILY_QUOTA` | unset | Daily cap on dashboard-AI (direct LLM) calls in this install, applied per client IP for anonymous sessions and per operator key. Unset keeps the built-in defaults — 50/day/IP for the anonymous country-brief route, 5000/day/key for operator keys. `0` denies every direct-LLM call. |
 
 Both variables are passed through `docker-compose.yml`. Native installs set them in the sidecar's environment.
 

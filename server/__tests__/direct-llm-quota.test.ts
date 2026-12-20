@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 
 import {
   DIRECT_LLM_DAILY_QUOTA_LIMIT,
@@ -14,6 +14,8 @@ import {
   reserveDirectLlmQuota,
   resolveActiveDirectLlmLimit,
   resolveDirectLlmDailyLimit,
+  resolveSelfHostDirectLlmDailyLimit,
+  SELFHOST_LLM_DAILY_QUOTA_ENV,
 } from "../_shared/direct-llm-quota";
 
 describe("direct LLM daily quota", () => {
@@ -223,5 +225,48 @@ describe("resolveActiveDirectLlmLimit", () => {
     // Raising the PAID default must never raise an unconfirmed caller's budget.
     expect(DIRECT_LLM_UNVERIFIED_DAILY_QUOTA_LIMIT).toBeLessThanOrEqual(50);
     expect(DIRECT_LLM_UNVERIFIED_DAILY_QUOTA_LIMIT).toBeLessThan(DIRECT_LLM_DAILY_QUOTA_LIMIT);
+  });
+
+  describe("self-host direct LLM daily quota", () => {
+    const prevMode = process.env.LOCAL_API_MODE;
+    const prevQuota = process.env[SELFHOST_LLM_DAILY_QUOTA_ENV];
+    const reset = () => {
+      if (prevMode === undefined) delete process.env.LOCAL_API_MODE;
+      else process.env.LOCAL_API_MODE = prevMode;
+      if (prevQuota === undefined) delete process.env[SELFHOST_LLM_DAILY_QUOTA_ENV];
+      else process.env[SELFHOST_LLM_DAILY_QUOTA_ENV] = prevQuota;
+    };
+
+    afterEach(reset);
+
+    test("is undefined outside docker mode even when the env var is set", () => {
+      delete process.env.LOCAL_API_MODE;
+      process.env[SELFHOST_LLM_DAILY_QUOTA_ENV] = "123";
+      expect(resolveSelfHostDirectLlmDailyLimit()).toBeUndefined();
+    });
+
+    test("is undefined in docker mode when unset or blank", () => {
+      process.env.LOCAL_API_MODE = "docker";
+      delete process.env[SELFHOST_LLM_DAILY_QUOTA_ENV];
+      expect(resolveSelfHostDirectLlmDailyLimit()).toBeUndefined();
+      process.env[SELFHOST_LLM_DAILY_QUOTA_ENV] = "  ";
+      expect(resolveSelfHostDirectLlmDailyLimit()).toBeUndefined();
+    });
+
+    test("parses a non-negative integer in docker mode", () => {
+      process.env.LOCAL_API_MODE = "docker";
+      process.env[SELFHOST_LLM_DAILY_QUOTA_ENV] = "1234";
+      expect(resolveSelfHostDirectLlmDailyLimit()).toBe(1234);
+      process.env[SELFHOST_LLM_DAILY_QUOTA_ENV] = "0";
+      expect(resolveSelfHostDirectLlmDailyLimit()).toBe(0);
+    });
+
+    test("rejects malformed values in docker mode", () => {
+      process.env.LOCAL_API_MODE = "docker";
+      for (const raw of ["abc", "-5", "1.5", "Infinity", "10,000"]) {
+        process.env[SELFHOST_LLM_DAILY_QUOTA_ENV] = raw;
+        expect(resolveSelfHostDirectLlmDailyLimit()).toBeUndefined();
+      }
+    });
   });
 });

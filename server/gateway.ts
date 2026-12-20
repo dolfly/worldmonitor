@@ -119,6 +119,7 @@ import {
   DIRECT_LLM_UNVERIFIED_DAILY_QUOTA_LIMIT,
   DIRECT_LLM_GATEWAY_QUOTA_PATHS,
   resolveActiveDirectLlmLimit,
+  resolveSelfHostDirectLlmDailyLimit,
   reserveDirectLlmQuota,
 } from './_shared/direct-llm-quota';
 import {
@@ -2848,7 +2849,7 @@ export function createDomainGateway(
 
       let ent: CachedEntitlements | null = null;
       if (isEnterpriseAuth) {
-        directLlmDailyLimit = OPERATOR_KEY_DAILY_CEILINGS.directLlmCalls;
+        directLlmDailyLimit = resolveSelfHostDirectLlmDailyLimit() ?? OPERATOR_KEY_DAILY_CEILINGS.directLlmCalls;
       } else {
         // Tier-1 legacy Clerk-role grants intentionally bypass the ordinary
         // entitlement lookup. Re-read the cached row when available so Pro
@@ -2867,9 +2868,11 @@ export function createDomainGateway(
         // row, or a verification outage) must land on the unverified floor, never
         // on the paid default: this endpoint spends real provider budget, and
         // two of the DIRECT_LLM_GATEWAY_QUOTA_PATHS carry no tier gate at all.
+        // The docker per-IP principal (no sessionUserId) takes the operator's
+        // self-host quota when configured, else the unverified floor.
         directLlmDailyLimit = sessionUserId
           ? resolveActiveDirectLlmLimit(ent)
-          : DIRECT_LLM_UNVERIFIED_DAILY_QUOTA_LIMIT;
+          : (resolveSelfHostDirectLlmDailyLimit() ?? DIRECT_LLM_UNVERIFIED_DAILY_QUOTA_LIMIT);
       }
 
       // `null` is unlimited. The catalog no longer sells it, but a malformed

@@ -47,6 +47,10 @@ import {
   DASHBOARD_EXTERNAL_SITE_LINKS,
   resolveDashboardSiteOrigin,
 } from '@/config/dashboard-reference-links';
+import {
+  VARIANT_SWITCHER_DASHBOARD_URLS,
+  variantSwitcherHref,
+} from '@/config/variant-switcher';
 import { dashboardReferenceAnchorsHtml } from '@/utils/dashboard-site-links';
 import { safeStorageGet } from '@/utils/safe-storage';
 import {
@@ -310,23 +314,6 @@ import { captureQueuedOpenRequest, isQueuedOpenStale, type QueuedOpenRequest } f
 import { noteInvestigationOpenRequested, setActiveInvestigationSnapshot } from '@/services/investigation-state';
 const INVESTIGATION_WAR_ROOM_PANEL_KEY = 'investigation-war-room';
 
-
-export const VARIANT_SWITCHER_DASHBOARD_URLS = {
-  full: 'https://www.worldmonitor.app/dashboard',
-  tech: 'https://tech.worldmonitor.app/dashboard',
-  finance: 'https://finance.worldmonitor.app/dashboard',
-  commodity: 'https://commodity.worldmonitor.app/dashboard',
-  energy: 'https://energy.worldmonitor.app/dashboard',
-  happy: 'https://happy.worldmonitor.app/dashboard',
-} as const;
-
-export function variantSwitcherHref(
-  targetVariant: keyof typeof VARIANT_SWITCHER_DASHBOARD_URLS,
-  currentVariant: string,
-  isLocal: boolean,
-): string {
-  return isLocal || currentVariant === targetVariant ? '#' : VARIANT_SWITCHER_DASHBOARD_URLS[targetVariant];
-}
 
 const DEFERRED_PANEL_RETRY_DELAY_MS = 1_000;
 const DEFERRED_PANEL_MAX_RETRY_ATTEMPTS = 3;
@@ -1837,11 +1824,15 @@ export class PanelLayoutManager implements AppModule {
       <div class="header" role="banner">
         <div class="header-left">
           <div class="variant-switcher">${(() => {
-        const local = this.ctx.isDesktopApp || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+        // Only the hosted production site serves variants on their own
+        // worldmonitor.app subdomains. Desktop, localhost and self-hosted
+        // installs must keep the switcher in-page: an absolute link here would
+        // navigate the dashboard away to the upstream production domain.
+        const productionWebHost = location.hostname === 'worldmonitor.app' || location.hostname.endsWith('.worldmonitor.app');
         const inIframe = window.self !== window.top;
         const vHref = (v: keyof typeof VARIANT_SWITCHER_DASHBOARD_URLS) =>
-          variantSwitcherHref(v, SITE_VARIANT, local);
-        const vTarget = (v: string) => !local && SITE_VARIANT !== v && inIframe ? 'target="_blank" rel="noopener"' : '';
+          variantSwitcherHref(v, SITE_VARIANT, productionWebHost);
+        const vTarget = (v: string) => productionWebHost && SITE_VARIANT !== v && inIframe ? 'target="_blank" rel="noopener"' : '';
         return `
             <a href="${vHref('full')}"
                class="variant-option ${SITE_VARIANT === 'full' ? 'active' : ''}"

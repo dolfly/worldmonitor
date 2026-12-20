@@ -34,6 +34,12 @@ http {
     listen 80;
     server_name _;
 
+    # The frontend image is commonly fronted by a reverse proxy/CDN that
+    # terminates TLS on a different port. Nginx's default absolute redirects
+    # would leak the internal port and scheme into `Location` headers
+    # (e.g. `http://<host>:80/<path>/`), so keep generated redirects relative.
+    absolute_redirect off;
+
     root /usr/share/nginx/html;
     # The Vite build renames the SPA entry index.html -> dashboard.html
     # (dashboardHtmlOutputPlugin, non-desktop builds), matching the Vercel

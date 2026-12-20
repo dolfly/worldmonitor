@@ -17,15 +17,16 @@ name: Publish self-hosted Docker images
 #   - A release tag (a person publishes it, or build-desktop.yml dispatches the
 #     one it publishes itself) cuts the version tags and, unless it is a
 #     pre-release, moves `latest`.
-#   - A push to main, the daily cron and a dispatch against main move `main`
+#   - A push to dev, the daily cron and a dispatch against dev move `dev`
 #     and publish `sha-<commit>`.
 #
-# `main` exists because the compose file and scripts/install.sh come from a
-# clone of main. docker-compose.yml defaults WM_IMAGE_TAG to `main`, so the
-# images a fresh clone pulls were built from the same tree as the compose file
-# that starts them. Pulling the last release under a newer compose file is the
-# version skew that file would otherwise invite (the compose environment and
-# the sidecar change together, e.g. #10006). Pin a release with WM_IMAGE_TAG.
+# The fork publishes its self-hosted images from `dev`, the branch that carries
+# fork-only changes on top of upstream `main` (see
+# docs/architecture/branch-strategy.md). Each `dev` build is double-tagged
+# `v<upstream-version>-<short-sha>` + `latest` so a deployment can pin a build
+# or follow the newest fork image. `main` tracks upstream and no longer
+# publishes fork images. Upstream's own copy keeps its `main` / `sha-` / semver
+# tag scheme and its compose file defaults WM_IMAGE_TAG to `main`.
 #
 # build-desktop.yml publishes the release with GITHUB_TOKEN, which raises no
 # `release` event for other workflows, so it dispatches this workflow on the
@@ -46,7 +47,7 @@ on:
   release:
     types: [published]
   push:
-    branches: [main]
+    branches: [dev]
     # The root Dockerfile runs `COPY . .`, so application changes reach the
     # images too, but a wide filter would rebuild every multi-arch image on
     # almost every merge. These paths define the images themselves; the daily
@@ -65,13 +66,13 @@ on:
     - cron: '41 2 * * *'
   workflow_dispatch:
 
-# Same rule as docker-publish.yml: main's own triggers share one group so
+# Same rule as docker-publish.yml: dev's own triggers share one group so
 # several merges collapse to the run in progress plus the newest pending one;
 # every other ref gets a group of its own so a release or a tag-repair dispatch
 # is never evicted by the next merge. cancel-in-progress stays false because
 # cancelling after a push has started risks a half-pushed multi-platform image.
 concurrency:
-  group: ${{ github.ref == 'refs/heads/main' && 'docker-publish-self-hosted' || format('docker-publish-self-hosted-{0}', github.ref) }}
+  group: ${{ github.ref == 'refs/heads/dev' && 'docker-publish-self-hosted' || format('docker-publish-self-hosted-{0}', github.ref) }}
   cancel-in-progress: false
 
 jobs:
@@ -145,8 +146,8 @@ jobs:
       # A release tag is an immutable tree that can be published days after it
       # was cut, and it never receives a newer snapshot (v2.11.9: tagged
       # 2026-11-26, published 2026-12-05, both images refused). Judge its
-      # snapshots as of the tagged commit's UTC date. main, the cron and
-      # dispatches against main still measure against today.
+      # snapshots as of the tagged commit's UTC date. dev, the cron and
+      # dispatches against dev still measure against today.
       - name: Pin snapshot freshness to the release commit
         if: github.ref_type == 'tag' && matrix.image == 'worldmonitor-selfhosted'
         run: echo "SNAPSHOT_FRESHNESS_AS_OF=$(TZ=UTC git log -1 --date=format-local:%Y-%m-%d --format=%cd HEAD)" >> "$GITHUB_ENV"
@@ -182,18 +183,18 @@ jobs:
           # place it is decided.
           flavor: latest=false
           # `latest` follows a non-prerelease v* tag, whether it arrives as a
-          # release event or as the dispatch build-desktop.yml sends. `main`
-          # follows main and nothing else. A fork additionally tags each main
+          # release event or as the dispatch build-desktop.yml sends. `dev`
+          # follows dev and nothing else. A fork additionally tags each dev
           # build `v<upstream-version>-<short-sha>` + `latest` so a deployment
           # can pin a build or follow the newest fork image.
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-') }}
-            type=raw,value=main,enable=${{ github.ref == 'refs/heads/main' }}
+            type=raw,value=dev,enable=${{ github.ref == 'refs/heads/dev' }}
             type=sha,prefix=sha-
-            type=raw,value=${{ env.FORK_TAG }},enable=${{ github.ref == 'refs/heads/main' && github.repository != 'koala73/worldmonitor' }}
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' && github.repository != 'koala73/worldmonitor' }}
+            type=raw,value=${{ env.FORK_TAG }},enable=${{ github.ref == 'refs/heads/dev' && github.repository != 'koala73/worldmonitor' }}
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/dev' && github.repository != 'koala73/worldmonitor' }}
 
       # The docker exporter does not support attestations, hence provenance and
       # sbom off here; the published build below sets both.
@@ -289,20 +290,20 @@ jobs:
     permissions:
       issues: write
     steps:
-      - name: Report a failed rebuild of main
+      - name: Report a failed rebuild of dev
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          TITLE: 'Self-hosted Docker rebuild of main failed'
+          TITLE: 'Self-hosted Docker rebuild of dev failed'
         run: |
           set -euo pipefail
-          body="The ${GITHUB_EVENT_NAME}-triggered rebuild of the self-hosted images (ghcr.io/koala73/worldmonitor-selfhosted, -ais-relay, -redis-rest, -seeders) failed, so the \`main\` tag may lag the compose file on \`main\`.
+          body="The ${GITHUB_EVENT_NAME}-triggered rebuild of the self-hosted images (ghcr.io/koala73/worldmonitor-selfhosted, -ais-relay, -redis-rest, -seeders) failed, so the \`dev\` tag may lag the compose file on \`dev\`.
 
           Run: ${RUN_URL}
           Commit: ${GITHUB_SHA}
 
-          Once the cause is fixed on \`main\`, dispatch this workflow from \`main\` to rebuild without waiting for the next Docker change or the daily cron."
+          Once the cause is fixed on \`dev\`, dispatch this workflow from \`dev\` to rebuild without waiting for the next Docker change or the daily cron."
 
           existing="$(gh issue list --state open --search "\"${TITLE}\" in:title" --json number,title \
             --jq "[.[] | select(.title == \"${TITLE}\")] | first | .number // empty")"

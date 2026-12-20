@@ -110,7 +110,15 @@ jobs:
     # run this scheduled build on its own schedule; push, release and manual
     # runs in a fork are left alone (tests/ci-workflow-coverage.test.mts pins
     # the guard on every job of a scheduled workflow).
-    if: (github.event_name != 'schedule' || github.repository == 'koala73/worldmonitor')
+    #
+    # DO-679: only upstream publishes this frontend-only image. The fork's
+    # deployment pulls the self-hosted stack images that
+    # docker-publish-self-hosted.yml publishes from `dev`, so the fork no
+    # longer builds this image at all — its `main` (now an upstream mirror)
+    # must not publish fork images. The first clause is the shared scheduled
+    # fork guard; the trailing clause additionally stops the fork's push,
+    # release and dispatch builds.
+    if: (github.event_name != 'schedule' || github.repository == 'koala73/worldmonitor') && github.repository == 'koala73/worldmonitor'
     runs-on: ubuntu-latest
     # A multi-platform build under QEMU is slow enough that a hang is
     # plausible, and this job holds the `docker-publish` concurrency slot while

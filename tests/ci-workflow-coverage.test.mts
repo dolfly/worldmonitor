@@ -3350,7 +3350,7 @@ describe('docker-publish conditions', () => {
     assert.equal(publishing?.with?.tags, '${{ steps.meta.outputs.tags }}');
   });
 
-  it('publishes a fork to its own namespace and double-tags each main build v<version>-<sha> + latest', () => {
+  it('publishes a fork to its own namespace and double-tags each dev build v<version>-<sha> + latest', () => {
     const selfHosted = YAML.parse(read(resolve(workflowsDir, 'docker-publish-self-hosted.yml')));
     const job = Object.values(selfHosted.jobs).find((candidate: any) =>
       candidate.strategy?.matrix?.include?.some((leg: { dockerfile?: string }) => leg.dockerfile === 'Dockerfile'),
@@ -3375,15 +3375,15 @@ describe('docker-publish conditions', () => {
     const forkTag = [...enables.entries()].find(([key]) => key.startsWith('type=raw,value=${{ env.FORK_TAG }}'));
     assert.ok(forkTag, 'the fork tag entry must name env.FORK_TAG');
     const forkLatest = [...enables.entries()].find(
-      ([key]) => key === 'type=raw,value=latest,enable=${{ github.ref == \'refs/heads/main\' && github.repository != \'koala73/worldmonitor\' }}',
+      ([key]) => key === 'type=raw,value=latest,enable=${{ github.ref == \'refs/heads/dev\' && github.repository != \'koala73/worldmonitor\' }}',
     );
-    assert.ok(forkLatest, 'the fork must move latest on its main pushes');
+    assert.ok(forkLatest, 'the fork must move latest on its dev pushes');
 
     for (const [repository, expected] of [
       ['dolfly/worldmonitor', true],
       ['koala73/worldmonitor', false],
     ] as [string, boolean][]) {
-      const context = { github: { ref: 'refs/heads/main', repository } };
+      const context = { github: { ref: 'refs/heads/dev', repository } };
       assert.equal(evaluateExpression(forkTag[1], context), expected, `FORK_TAG on ${repository}`);
       assert.equal(evaluateExpression(forkLatest[1], context), expected, `fork latest on ${repository}`);
     }

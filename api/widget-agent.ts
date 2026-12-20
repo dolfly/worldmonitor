@@ -40,6 +40,7 @@ import {
   DIRECT_LLM_UNVERIFIED_DAILY_QUOTA_LIMIT,
   reserveDirectLlmQuota,
   resolveActiveDirectLlmLimit,
+  resolveSelfHostDirectLlmDailyLimit,
 } from '../server/_shared/direct-llm-quota';
 import {
   OPERATOR_KEY_DAILY_CEILINGS,
@@ -323,7 +324,7 @@ async function proxyWidgetAgent(
     // for this key: one counter, one cap (high-usage-alarm.ts).
     spendId = await operatorKeyQuotaPrincipal(enterpriseKey);
     quotaUserId = spendId;
-    directLlmDailyLimit = OPERATOR_KEY_DAILY_CEILINGS.directLlmCalls;
+    directLlmDailyLimit = resolveSelfHostDirectLlmDailyLimit() ?? OPERATOR_KEY_DAILY_CEILINGS.directLlmCalls;
     alarm = { credential: 'operator-key', principal: hashKeySync(enterpriseKey) };
   } else {
     const authHeader = req.headers.get('Authorization');

@@ -29,6 +29,7 @@ import type { DesktopKeyMeterEntitlement } from './desktop-key-meter.js';
 import {
   DIRECT_LLM_UNVERIFIED_DAILY_QUOTA_LIMIT,
   resolveActiveDirectLlmLimit,
+  resolveSelfHostDirectLlmDailyLimit,
 } from './direct-llm-quota.js';
 import { OPERATOR_KEY_DAILY_CEILINGS, operatorKeyQuotaPrincipal } from './high-usage-alarm.js';
 import { hashKeySync } from './usage-identity.js';
@@ -42,7 +43,7 @@ async function operatorKeyIdentity(key: string): Promise<PremiumCallerIdentity> 
     quotaExempt: false,
     quotaUserId: await operatorKeyQuotaPrincipal(key),
     alarmPrincipal: hashKeySync(key),
-    directLlmDailyLimit: OPERATOR_KEY_DAILY_CEILINGS.directLlmCalls,
+    directLlmDailyLimit: resolveSelfHostDirectLlmDailyLimit() ?? OPERATOR_KEY_DAILY_CEILINGS.directLlmCalls,
   };
 }
 

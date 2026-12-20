@@ -2,6 +2,8 @@
 
 Run the full World Monitor stack locally with Docker/Podman.
 
+> **Fork (dolfly/worldmonitor) note.** This fork tracks upstream `koala73/worldmonitor` on `main` and carries fork-only changes + fix releases on `dev`. Fork self-hosted images are published from `dev` to `ghcr.io/dolfly/*` and double-tagged `v<upstream-version>-<short-sha>` + `latest`; `main` no longer publishes fork images. See `docs/architecture/fork-branch-strategy.md` for the full model and rollback record.
+
 ## 📋 Prerequisites
 
 - **Docker** or **Podman** (rootless works fine)

@@ -64,6 +64,7 @@ export const EXCLUDED_DESKTOP_BUILD_ENV = {
   VITE_E2E: 'test-harness flag, never set in real builds',
   VITE_ANALYTICS_ENABLED: "self-host Docker build switch (#11477); only 'false' disables, so the unset desktop default keeps analytics on",
   VITE_LIVE_MEDIA_PANELS_ENABLED: "self-host Docker build switch (#11477); only 'false' disables, so the unset desktop default keeps the live media panels on",
+  VITE_SITE_ORIGIN: 'self-host Docker build switch (DO-676); desktop leaves it unset so runtime entry links stay on the public origin',
 };
 
 // Workflow files are discovered rather than hand-listed so a new release or

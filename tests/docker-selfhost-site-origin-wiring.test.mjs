@@ -41,11 +41,23 @@ test('the build-arg emitted by the fork workflow is declared as an ARG in the Do
   const name = argNameFromWorkflow();
   const argLine = dockerfile.split('\n').findIndex((line) => line.startsWith(`ARG ${name}=`));
   assert.notEqual(argLine, -1, `Dockerfile must declare ARG ${name} with a default`);
-  const viteBuildLine = dockerfile.split('\n').findIndex((line) => line.includes('vite build'));
+  const viteBuildLine = dockerfile.split('\n').findIndex((line) => line.startsWith('RUN') && line.includes('vite build'));
   assert.notEqual(viteBuildLine, -1, 'Dockerfile must run vite build');
   assert.ok(
     argLine < viteBuildLine,
     `ARG ${name} must be declared before the vite build RUN so the build sees it in its environment`
+  );
+});
+
+test('the build-arg is declared before the crawlable corpus build too', () => {
+  const name = argNameFromWorkflow();
+  const argLine = dockerfile.split('\n').findIndex((line) => line.startsWith(`ARG ${name}=`));
+  const corpusBuildLine = dockerfile.split('\n').findIndex((line) => line.startsWith('RUN') && line.includes('build:crawlable-corpus'));
+  assert.notEqual(argLine, -1, `Dockerfile must declare ARG ${name}`);
+  assert.notEqual(corpusBuildLine, -1, 'Dockerfile must run build:crawlable-corpus');
+  assert.ok(
+    argLine < corpusBuildLine,
+    `ARG ${name} must be declared before build:crawlable-corpus so the corpus resolves the same origin`
   );
 });
 

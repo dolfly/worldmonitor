@@ -31,6 +31,15 @@ import {
 import { computeStats } from './docs-stats.mjs';
 import { renderRelatedReading } from './related-reading.mjs';
 
+// Resolve a root-relative path against the corpus base URL. `new URL(path, baseUrl)`
+// throws on an empty base, which is the three-state "relative" origin the
+// self-hosted fork builds with (`VITE_SITE_ORIGIN=`). In that mode the
+// root-relative path is the URL; otherwise resolve it against the absolute base
+// exactly as before (production output stays byte-for-byte identical).
+function resolveUrl(path, baseUrl) {
+  return baseUrl ? new URL(path, baseUrl).href : path;
+}
+
 /** Bump when hub or child copy changes so lastmod advances without touching every sibling. */
 export const COMPARISONS_CONTENT_VERSION = '2026-12-05';
 
@@ -1037,7 +1046,7 @@ function comparisonWebPageLd({ name, description, url, lastmod, faqId, baseUrl }
     url,
     inLanguage: 'en-US',
     dateModified: lastmod,
-    isPartOf: { '@id': new URL('/#website', baseUrl).href },
+    isPartOf: { '@id': resolveUrl('/#website', baseUrl) },
     breadcrumb: { '@id': url + '#breadcrumb' },
     mainEntity: { '@id': faqId },
   };
@@ -1077,7 +1086,7 @@ function renderComparePage(page, { tpl, baseUrl, lastmod, snapshotDate, relatedR
     });
   }
   const { escapeHtml, breadcrumbLd, pageDocument } = tpl;
-  const pageUrl = new URL(page.path, baseUrl).href;
+  const pageUrl = resolveUrl(page.path, baseUrl);
   const description = page.metaDescription ?? (page.h1
     + ' - ' + page.claim
     + '. Full comparison matrix, honest concessions, and FAQs.');
@@ -1214,7 +1223,7 @@ function assertTitle(title, label) {
 export function comparisonDiscoveryEntries(baseUrl) {
   const hub = {
     title: COMPARE_HUB_TITLE,
-    url: new URL(COMPARE_HUB_PATH, baseUrl).href,
+    url: resolveUrl(COMPARE_HUB_PATH, baseUrl),
     description: COMPARE_HUB_DESCRIPTION,
     matrixColumns: COMPARISON_MATRIX_COLUMNS,
   };
@@ -1224,7 +1233,7 @@ export function comparisonDiscoveryEntries(baseUrl) {
     }
     return {
       title: page.h1,
-      url: new URL(page.path, baseUrl).href,
+      url: resolveUrl(page.path, baseUrl),
       description: page.summary,
       matrixColumns: page.layout === SHORTLIST_LAYOUT ? shortlistMatrixLabels : COMPARISON_MATRIX_COLUMNS,
     };
@@ -1300,7 +1309,7 @@ function renderCompareHub({ tpl, baseUrl, lastmod, snapshotDate }) {
       '@type': 'CollectionPage',
       name: COMPARE_HUB_TITLE,
       description,
-      url: new URL(path, baseUrl).href,
+      url: resolveUrl(path, baseUrl),
       inLanguage: 'en-US',
     },
     breadcrumbs: breadcrumbLd(baseUrl, [

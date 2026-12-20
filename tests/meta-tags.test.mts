@@ -143,3 +143,31 @@ describe('story meta tags', () => {
     );
   });
 });
+
+describe('resolveMetaEntryUrls (DO-676 runtime meta origin)', () => {
+  const meta = VARIANT_META[SITE_VARIANT];
+  const productionOrigin = new URL(meta.url).origin;
+  const canonicalPath = new URL(meta.url).pathname;
+  const favicoPath = SITE_VARIANT === 'full' ? 'og-image.png' : `${SITE_VARIANT}/og-image.png`;
+
+  it('keeps the public absolute URLs when VITE_SITE_ORIGIN is unset (production)', () => {
+    assert.deepEqual(metaTags.resolveMetaEntryUrls(undefined), {
+      canonicalUrl: meta.url,
+      defaultImage: `${productionOrigin}/favico/${favicoPath}`,
+    });
+  });
+
+  it('makes the entry URLs root-relative when VITE_SITE_ORIGIN is empty', () => {
+    assert.deepEqual(metaTags.resolveMetaEntryUrls(''), {
+      canonicalUrl: canonicalPath,
+      defaultImage: `/favico/${favicoPath}`,
+    });
+  });
+
+  it('pins the entry URLs to a fixed custom origin', () => {
+    assert.deepEqual(metaTags.resolveMetaEntryUrls('https://monitor.example.com'), {
+      canonicalUrl: `https://monitor.example.com${canonicalPath}`,
+      defaultImage: `https://monitor.example.com/favico/${favicoPath}`,
+    });
+  });
+});

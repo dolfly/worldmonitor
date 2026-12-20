@@ -81,7 +81,7 @@
 | P9 | Resilience 图层 | ✅（relay） | `get-resilience-*` 在 relay 集内 | 代码+云 |
 | P10 | uncapped panels / sources / followed countries | ⚠️ premium 面板经 relay 解锁；但 followed countries 仍 ❌ | followed countries 存账号（`followed-countries.ts`/Convex）；面板解锁靠 `isProUser` | 代码+云 |
 | P11 | 10 个自定义 dashboard | ❌ 仍被卡在 3 | tab 上限门控不认自建 desktop-key（B-1 bug） | 代码 |
-| P12 | 500 dashboard-AI 请求/天 | ⚠️ 无 Convex 配额口径；AI 花费由 operator 的 LLM key 承担 | docker 无权益配额；仅 `get-country-intel-brief` 会话路由有 50/天/IP 上限 | 云依赖 |
+| P12 | 500 dashboard-AI 请求/天 | ⚠️ 无 Convex 配额口径；AI 花费由 operator 的 LLM key 承担 | docker 无权益 → 无 `dashboardAiCallsPerDay`；hosted 侧 `DIRECT_LLM_UNVERIFIED_DAILY_QUOTA_LIMIT=50/天` 按 userId 计数、覆盖 7 条 LLM 路由（`classify-event`/`deduct-situation`/`get-country-intel-brief`/`analyze-stock`/`summarize-article` + `chat-analyst`/`widget-agent`），但该配额由 hosted 网关 `server/gateway.ts` 执行、docker sidecar 不执行 | 云依赖 |
 | P13 | MCP 50 次/天（OAuth） | ❌ | OAuth hosted-only；自建 MCP = 操作员 key，无 per-user 配额 | 云依赖 |
 | P14 | 2 个 desktop key | ✅（key 签发在 worldmonitor.app；自建仅录入校验 + relay） | `self-host-key.ts` | 云+代码 |
 | P15 | alert rules engine | ❌ | 告警规则/送达账号化（Convex） | 代码+云 |
@@ -105,7 +105,19 @@
 | A1 | REST API + SDKs | ⚠️ 自建以自己的 `WORLDMONITOR_VALID_KEYS` 提供 API 面，但无 per-plan 配额（60/300 rpm、1000/10000 pday） | 配额来自 Convex 权益；docker 仅静态 key allowlist | 云依赖 |
 | A2 | event webhooks / scheduled alerts | ❌ | Convex 订阅/送达 | 云依赖 |
 | A3 | shared team dashboards | ❌ | Convex 团队模型 | 云依赖 |
-| A4 | 5 Pro licenses / SSO / white-label / on-prem / air-gapped | ⚠️ on-prem 本质即自建，但无托管权益/SSO 层 | Enterprise 合同能力，非开源面 | 云依赖 |
+| A4 | team workspaces（Enterprise） | ❌ | Convex 团队/账号模型，docker 无 | 云依赖 |
+| A5 | bulk export / custom webhook & feed limits | ⚠️ bulk export 同 B-1 导出门控；webhook/feed 限额同 A1 无 per-plan 口径 | 权益/配额账号化 | 代码+云 |
+| A6 | SSO / SAML / SCIM / MFA / RBAC / SLA / SIEM & data connectors | ❌ | Enterprise 合同能力，hosted-only，非开源面 | 云依赖 |
+| A7 | white-label / 品牌 | ⚠️ 开源面可 fork 自改，但商标/品牌受 Trademark Policy 约束 | AGPL 源码 + 商标政策 | 代码 |
+| A8 | on-premise / air-gapped / Android TV app | ⚠️ on-prem/air-gapped 本质即自建（本仓）；Android TV app 为独立 hosted 产物 | 部署形态 vs hosted 产物 | 实现/部署 |
+
+### 2.6 Orbital Watch（跨 tier 特性，6 个 plan 均列出）
+
+| # | 定价页功能 | 现状 | 根因 | 归属层 |
+| --- | --- | --- | --- | --- |
+| O1 | Free：浏览器本地卫星过顶查询 + 最新影像/日期（查询点不上传云端） | ✅ | 客户端本地计算，无 key/relay | — |
+| O2 | Pro / Pro Business：过顶/影像告警 + MCP 卫星过顶/站点影像 | ✅（relay）/ 无 key ❌ | `/api/orbital/v1/get-point-passes`、`get-country-imagery-evidence` 在 `premium-paths.ts:44-45` 与 relay 集 28-29 | 代码+云 |
+| O3 | API Starter / Business / Enterprise：REST 过顶/影像 | ⚠️ 走操作员 key（`WORLDMONITOR_VALID_KEYS`），无 per-plan 配额 | 同 A1 | 云依赖 |
 
 ---
 

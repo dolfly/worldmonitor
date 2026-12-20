@@ -1,0 +1,45 @@
+# =============================================================================
+# Self-hosted alert digest service (DO-682 · R5)
+# =============================================================================
+# Runs scripts/seed-alert-digest-local.mjs — the local replacement for the
+# hosted digest cron. It reads operator-authored alert rules from a mounted
+# config file (DIGEST_LOCAL_CONFIG) instead of the Convex relay, composes the
+# digest from the same Redis story accumulator the app populates, and
+# delivers over webhook + email.
+#
+# Unlike the hosted Dockerfile.digest-notifications, this image ships the
+# whole scripts/ tree (the seeders Dockerfile does the same) because the
+# local service imports a different, smaller graph: _upstash-rest, _env-file,
+# _digest-markdown, llm-chain, the webhook SSRF/signing helpers and the Resend
+# sender. Keeping a tight hand-maintained COPY list for that graph would
+# reintroduce the "forgot one transitive import" failure mode the seeders
+# image already solved by shipping scripts/ in full.
+#
+# Env (compose wires these; see docker-compose.yml `digest-notifications`):
+#   DIGEST_LOCAL_CONFIG          path to the rules JSON (mounted read-only)
+#   UPSTASH_REDIS_REST_URL       http://redis-rest:80
+#   UPSTASH_REDIS_REST_TOKEN     = REDIS_TOKEN
+#   SEED_INTERVAL_SECONDS        loop cadence (default 1800)
+#   RESEND_API_KEY / RESEND_FROM_BRIEF     email channel
+#   OPENROUTER_API_KEY | OLLAMA_API_URL    AI digest LLM (operator key)
+#   AI_DIGEST_ENABLED=0          disable the AI summary
+# =============================================================================
+
+FROM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54
+
+WORKDIR /app
+ENV npm_config_install_links=true
+
+# Runtime dependencies are scripts/package.json's (resend, @anthropic-ai/sdk,
+# convex …), the same contract the seeders + hosted digest images install.
+COPY scripts/package.json scripts/package-lock.json ./scripts/
+COPY scripts/vendor/deepmerge/ ./scripts/vendor/deepmerge/
+RUN npm ci --prefix scripts --omit=dev --ignore-scripts
+
+# The local service's import graph lives entirely under scripts/ (no shared/
+# or server/ reach), so a full scripts/ copy is both sufficient and robust.
+# .dockerignore keeps any host node_modules out of this copy.
+COPY scripts/ ./scripts/
+
+USER node
+CMD ["node", "scripts/seed-alert-digest-local.mjs"]

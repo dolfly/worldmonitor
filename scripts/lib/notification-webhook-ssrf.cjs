@@ -441,6 +441,7 @@ async function postJsonWithPinnedAddress(url, body, headers, resolvedAddresses, 
 }
 
 module.exports = {
+  BLOCKED_METADATA_HOSTNAMES,
   NotificationWebhookSsrfError,
   SSRF_BLOCKED_ERROR_CODE,
   assertNotificationWebhookDeliveryUrlSafe,

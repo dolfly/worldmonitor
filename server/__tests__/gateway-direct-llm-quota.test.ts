@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 const checkEndpointRateLimit = vi.fn().mockResolvedValue(null);
 const checkRateLimit = vi.fn().mockResolvedValue(null);
@@ -56,6 +56,10 @@ vi.mock("../_shared/usage", async (importOriginal) => {
 
 import { createDomainGateway } from "../gateway";
 import { OPERATOR_KEY_DAILY_CEILINGS, operatorKeyQuotaPrincipal } from "../_shared/high-usage-alarm";
+import {
+  DIRECT_LLM_UNVERIFIED_DAILY_QUOTA_LIMIT,
+  SELFHOST_LLM_DAILY_QUOTA_ENV,
+} from "../_shared/direct-llm-quota";
 import { getRequiredTier } from "../_shared/entitlement-check";
 import { createIntelligenceServiceRoutes } from "../../src/generated/server/worldmonitor/intelligence/v1/service_server";
 import { intelligenceHandler } from "../worldmonitor/intelligence/v1/handler";
@@ -1495,5 +1499,96 @@ describe("unserved-LLM marker on the remaining metered handlers", () => {
     expect(res.summary).toBe("");
     expect(res.statusDetail).toBe("Unsupported translation language");
     expect(drainUnservedLlmResponse(request)).toBe(true);
+  });
+});
+
+describe("self-host (docker) direct LLM quota configuration", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  test("docker anonymous country brief uses the configured self-host quota", async () => {
+    const calls = { classify: 0, deduct: 0, country: 0, cache: 0 };
+    vi.stubEnv("LOCAL_API_MODE", "docker");
+    vi.stubEnv(SELFHOST_LLM_DAILY_QUOTA_ENV, "123");
+    resolveClerkSession.mockResolvedValue(null);
+    validateApiKey.mockResolvedValue({ valid: true, required: false, kind: "session" });
+
+    const res = await makeGateway(calls)(
+      req(`${COUNTRY_BRIEF_PATH}?country_code=US`),
+      { waitUntil: () => {} },
+    );
+
+    expect(res.status).toBe(200);
+    expect(calls.country).toBe(1);
+    expect(reserveDirectLlmQuota).toHaveBeenCalledWith(expect.objectContaining({
+      userId: expect.stringMatching(/^docker:/),
+      limit: 123,
+    }));
+  });
+
+  test("docker anonymous country brief keeps the unverified floor when unset", async () => {
+    const calls = { classify: 0, deduct: 0, country: 0, cache: 0 };
+    vi.stubEnv("LOCAL_API_MODE", "docker");
+    vi.stubEnv(SELFHOST_LLM_DAILY_QUOTA_ENV, "");
+    resolveClerkSession.mockResolvedValue(null);
+    validateApiKey.mockResolvedValue({ valid: true, required: false, kind: "session" });
+
+    const res = await makeGateway(calls)(
+      req(`${COUNTRY_BRIEF_PATH}?country_code=US`),
+      { waitUntil: () => {} },
+    );
+
+    expect(res.status).toBe(200);
+    expect(reserveDirectLlmQuota).toHaveBeenCalledWith(expect.objectContaining({
+      userId: expect.stringMatching(/^docker:/),
+      limit: DIRECT_LLM_UNVERIFIED_DAILY_QUOTA_LIMIT,
+    }));
+  });
+
+  test("docker operator key uses the configured self-host quota", async () => {
+    const calls = { classify: 0, deduct: 0, country: 0, cache: 0 };
+    vi.stubEnv("LOCAL_API_MODE", "docker");
+    vi.stubEnv(SELFHOST_LLM_DAILY_QUOTA_ENV, "321");
+    resolveClerkSession.mockResolvedValue(null);
+    validateApiKey.mockResolvedValue({
+      valid: true, required: true, kind: "enterprise", credential: "operator-test-key",
+    });
+
+    const res = await makeGateway(calls)(
+      req(`${CLASSIFY_PATH}?title=Novel%20headline`, {
+        headers: { "X-WorldMonitor-Key": "operator-test-key" },
+      }),
+      { waitUntil: () => {} },
+    );
+
+    expect(res.status).toBe(200);
+    expect(reserveDirectLlmQuota).toHaveBeenCalledWith(expect.objectContaining({
+      userId: await operatorKeyQuotaPrincipal("operator-test-key"),
+      limit: 321,
+    }));
+  });
+
+  test("hosted operator key ignores the self-host quota env var", async () => {
+    const calls = { classify: 0, deduct: 0, country: 0, cache: 0 };
+    vi.stubEnv("LOCAL_API_MODE", "");
+    vi.stubEnv(SELFHOST_LLM_DAILY_QUOTA_ENV, "321");
+    resolveClerkSession.mockResolvedValue(null);
+    validateApiKey.mockResolvedValue({
+      valid: true, required: true, kind: "enterprise", credential: "operator-test-key",
+    });
+
+    const res = await makeGateway(calls)(
+      req(`${CLASSIFY_PATH}?title=Novel%20headline`, {
+        headers: { "X-WorldMonitor-Key": "operator-test-key" },
+      }),
+      { waitUntil: () => {} },
+    );
+
+    expect(res.status).toBe(200);
+    expect(reserveDirectLlmQuota).toHaveBeenCalledWith(expect.objectContaining({
+      userId: await operatorKeyQuotaPrincipal("operator-test-key"),
+      limit: OPERATOR_KEY_DAILY_CEILINGS.directLlmCalls,
+    }));
   });
 });

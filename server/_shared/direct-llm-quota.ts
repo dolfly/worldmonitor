@@ -92,6 +92,32 @@ export function resolveActiveDirectLlmLimit(
   return resolveDirectLlmDailyLimit(directLlmDailyLimitFromEntitlements(ent));
 }
 
+/**
+ * Self-hosted (`LOCAL_API_MODE=docker`) deployments have no Convex entitlement
+ * backend, so the operator pins ONE daily dashboard-AI budget for every caller
+ * instead of a per-plan `dashboardAiCallsPerDay` allowance. The same value
+ * applies to anonymous browser sessions (metered per client IP through the
+ * gateway's docker principal) and to operator keys (metered per key) — both
+ * spend the operator's own LLM key, and the cap is the operator's spend
+ * control.
+ *
+ * Read on every call so a compose env change takes effect on the next request
+ * without an image rebuild. Unset / blank / non-numeric / negative returns
+ * `undefined`, which leaves each enforcement surface on its existing default
+ * (the unverified floor for anonymous callers, the operator circuit-breaker
+ * ceiling for keys). `0` is a real value: it denies every direct-LLM call.
+ */
+export const SELFHOST_LLM_DAILY_QUOTA_ENV = 'SELFHOST_LLM_DAILY_QUOTA';
+
+export function resolveSelfHostDirectLlmDailyLimit(): number | undefined {
+  if (process.env.LOCAL_API_MODE !== 'docker') return undefined;
+  const raw = process.env[SELFHOST_LLM_DAILY_QUOTA_ENV];
+  if (raw === undefined || raw.trim() === '') return undefined;
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < 0) return undefined;
+  return parsed;
+}
+
 export const DIRECT_LLM_GATEWAY_QUOTA_PATHS = new Set<string>([
   '/api/intelligence/v1/classify-event',
   '/api/intelligence/v1/deduct-situation',

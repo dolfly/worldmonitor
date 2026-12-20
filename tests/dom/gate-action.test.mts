@@ -49,6 +49,7 @@ const PRO_ORIGIN = 'https://worldmonitor.app';
 let openSpy: MockInstance<typeof window.open>;
 let reloadSpy: MockInstance<() => void>;
 let openAuthModal: Mock<() => void>;
+let openSelfHostSettings: Mock<() => void>;
 let tauriInvocations: Array<{ command: string; payload?: Record<string, unknown> }>;
 /** Stand-in for the tab the browser hands back from a synchronous window.open. */
 const reservedTab = { closed: false, location: { href: '' } } as unknown as Window;
@@ -59,6 +60,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   openAuthModal = vi.fn<() => void>();
+  openSelfHostSettings = vi.fn<() => void>();
   openSpy = vi.spyOn(window, 'open').mockReturnValue(reservedTab);
   reloadSpy = vi.spyOn(window.location, 'reload').mockImplementation(() => {});
   openBillingPortal.mockClear();
@@ -83,7 +85,11 @@ afterEach(() => {
 // are not spies, so they are reset explicitly in beforeEach.
 
 const act = (reason: (typeof PanelGateReason)[keyof typeof PanelGateReason], planKey?: string | null) =>
-  resolveGateAction(reason, { openAuthModal, ...(planKey === undefined ? {} : { planKey }) });
+  resolveGateAction(reason, {
+    openAuthModal,
+    openSelfHostSettings,
+    ...(planKey === undefined ? {} : { planKey }),
+  });
 
 describe('resolveGateAction — resolution is inert', () => {
   it('resolving a reason performs no side effect until the callback runs', () => {
@@ -118,7 +124,7 @@ describe('resolveGateAction — FREE_TIER', () => {
 });
 
 it('carries the locked panel key into pricing attribution', async () => {
-  resolveGateAction(PanelGateReason.FREE_TIER, { openAuthModal, panelKey: 'market-implications' })();
+  resolveGateAction(PanelGateReason.FREE_TIER, { openAuthModal, openSelfHostSettings, panelKey: 'market-implications' })();
   await vi.waitFor(() => expect(openSpy).toHaveBeenCalled());
   const url = new URL(String(openSpy.mock.calls[0]![0]));
   expect(url.hash).toBe('#pricing');
@@ -234,6 +240,29 @@ describe('resolveGateAction — desktop runtime (#5911)', () => {
 
     expect(openSpy).not.toHaveBeenCalled();
     expect(openBillingPortal).toHaveBeenCalledWith(null);
+  });
+});
+
+describe('resolveGateAction — SELF_HOST_KEY', () => {
+  it('opens the desktop-key settings and neither the auth modal nor a URL', () => {
+    act(PanelGateReason.SELF_HOST_KEY)();
+
+    expect(openSelfHostSettings).toHaveBeenCalledTimes(1);
+    expect(openAuthModal).not.toHaveBeenCalled();
+    expect(openSpy).not.toHaveBeenCalled();
+    expect(reloadSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('resolveGateAction — SELF_HOST_UPGRADE', () => {
+  it('opens the absolute Pro Business pricing page and neither settings nor the auth modal', async () => {
+    act(PanelGateReason.SELF_HOST_UPGRADE)();
+
+    // Absolute, because the self-hosted build has root-relative entry links —
+    // a relative href there resolves against the install's own origin.
+    await vi.waitFor(() => expect(openSpy).toHaveBeenCalledWith(`${PRO_ORIGIN}/pro#pricing`, '_blank'));
+    expect(openSelfHostSettings).not.toHaveBeenCalled();
+    expect(openAuthModal).not.toHaveBeenCalled();
   });
 });
 

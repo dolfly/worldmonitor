@@ -3536,11 +3536,11 @@
       "infoTooltip": "<strong>Украински сирени</strong><br>Украински въздушни тревоги по област чрез Ubilling Aerial Alerts, проверявани всеки 15 секунди.<br><br>Изключени са постоянни тревоги от 2022 г. (Луганска област, Севастопол, Крим) и задържат отменени тревоги за 90 секунди, за да се предотврати мигане."
     },
     "selfHost": {
-      "lockedDesc": "This install is self-hosted. Enter a desktop key in Settings to unlock Pro.",
-      "lockedCta": "Open Settings",
-      "upgradeDesc": "Your plan doesn't include this. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
-      "upgradeTabDesc": "You've reached your plan's {{cap}}-dashboard limit. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
-      "upgradeCta": "Upgrade to Pro Business"
+      "lockedDesc": "Тази инсталация е самостоятелно хоствана. Въведете десктоп ключ в Настройки, за да отключите Pro.",
+      "lockedCta": "Отваряне на Настройки",
+      "upgradeDesc": "Вашият план не включва това. Надстройте до Pro Business на worldmonitor.app, след което въведете отново десктоп ключа си.",
+      "upgradeTabDesc": "Достигнахте лимита от {{cap}} табла на вашия план. Надстройте до Pro Business на worldmonitor.app, след което въведете отново десктоп ключа си.",
+      "upgradeCta": "Надстройте до Pro Business"
     }
   },
   "popups": {

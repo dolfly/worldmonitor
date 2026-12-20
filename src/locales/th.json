@@ -3507,11 +3507,11 @@
       "infoTooltip": "<strong>เสียงไซเรนยูเครน</strong><br>การเตือนการโจมตีทางอากาศของยูเครนต่อ oblast ผ่าน Ubilling Aerial Alerts โดยตรวจสอบทุก 15 วินาที<br><br>ไม่รวมการเตือนที่ตั้งไว้ตั้งแต่ปี 2022 (จังหวัด Luhansk, Sevastopol, Crimea) และเก็บการเตือนที่ยกเลิกไว้เป็นเวลา 90 วินาทีเพื่อป้องกันการกระพริบ"
     },
     "selfHost": {
-      "lockedDesc": "This install is self-hosted. Enter a desktop key in Settings to unlock Pro.",
-      "lockedCta": "Open Settings",
-      "upgradeDesc": "Your plan doesn't include this. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
-      "upgradeTabDesc": "You've reached your plan's {{cap}}-dashboard limit. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
-      "upgradeCta": "Upgrade to Pro Business"
+      "lockedDesc": "การติดตั้งนี้โฮสต์ด้วยตนเอง ป้อนกุญแจเดสก์ทอปในการตั้งค่าเพื่อปลดล็อก Pro",
+      "lockedCta": "เปิดการตั้งค่า",
+      "upgradeDesc": "แผนของคุณไม่รวมฟีเจอร์นี้ อัปเกรดเป็น Pro Business ที่ worldmonitor.app แล้วป้อนกุญแจเดสก์ทอปของคุณอีกครั้ง",
+      "upgradeTabDesc": "คุณถึงขีดจำกัดแดชบอร์ด {{cap}} รายการของแผนแล้ว อัปเกรดเป็น Pro Business ที่ worldmonitor.app แล้วป้อนกุญแจเดสก์ทอปของคุณอีกครั้ง",
+      "upgradeCta": "อัปเกรดเป็น Pro Business"
     }
   },
   "popups": {

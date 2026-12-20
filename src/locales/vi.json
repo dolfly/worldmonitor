@@ -3507,11 +3507,11 @@
       "infoTooltip": "<strong>Báo Động Không Quân Ukraine</strong><br>Cảnh báo không quân Ukraine theo từng vùng của Ubilling Aerial Alerts, kiểm tra mỗi 15 giây.<br><br>Loại trừ các cảnh báo đứng liên tục năm 2022 (vùng Luhansk, Sevastopol, Crimea) và giữ các cảnh báo đã xóa trong 90 giây để ngăn chặn chớp nháy."
     },
     "selfHost": {
-      "lockedDesc": "This install is self-hosted. Enter a desktop key in Settings to unlock Pro.",
-      "lockedCta": "Open Settings",
-      "upgradeDesc": "Your plan doesn't include this. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
-      "upgradeTabDesc": "You've reached your plan's {{cap}}-dashboard limit. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
-      "upgradeCta": "Upgrade to Pro Business"
+      "lockedDesc": "Bản cài đặt này tự lưu trữ. Nhập khóa máy tính để bàn trong Cài đặt để mở khóa Pro.",
+      "lockedCta": "Mở Cài đặt",
+      "upgradeDesc": "Gói của bạn không bao gồm tính năng này. Nâng cấp lên Pro Business trên worldmonitor.app, sau đó nhập lại khóa máy tính để bàn của bạn.",
+      "upgradeTabDesc": "Bạn đã đạt giới hạn {{cap}} bảng điều khiển của gói. Nâng cấp lên Pro Business trên worldmonitor.app, sau đó nhập lại khóa máy tính để bàn của bạn.",
+      "upgradeCta": "Nâng cấp lên Pro Business"
     }
   },
   "popups": {

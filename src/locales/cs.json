@@ -3594,11 +3594,11 @@
       "infoTooltip": "<strong>Ukrajinské sirény</strong><br>Varovné signály pro jednotlivé oblasti Ukrajiny prostřednictvím Ubilling Aerial Alerts, kontrolovány každých 15 sekund.<br><br>Vylučuje trvalé výstrahy z roku 2022 (Luhanská oblast, Sevastopol, Krym) a ponechává zrušené výstrahy na 90 sekund, aby se zabránilo blikání."
     },
     "selfHost": {
-      "lockedDesc": "This install is self-hosted. Enter a desktop key in Settings to unlock Pro.",
-      "lockedCta": "Open Settings",
-      "upgradeDesc": "Your plan doesn't include this. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
-      "upgradeTabDesc": "You've reached your plan's {{cap}}-dashboard limit. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
-      "upgradeCta": "Upgrade to Pro Business"
+      "lockedDesc": "Tato instalace je samoobslužná (self-hosted). Zadejte klíč pro desktop v Nastavení a odemkněte Pro.",
+      "lockedCta": "Otevřít Nastavení",
+      "upgradeDesc": "Váš tarif tuto funkci nezahrnuje. Přejděte na Pro Business na worldmonitor.app a poté znovu zadejte svůj klíč pro desktop.",
+      "upgradeTabDesc": "Dosáhli jste limitu {{cap}} panelů svého tarifu. Přejděte na Pro Business na worldmonitor.app a poté znovu zadejte svůj klíč pro desktop.",
+      "upgradeCta": "Přejít na Pro Business"
     }
   },
   "popups": {

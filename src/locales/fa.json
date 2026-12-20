@@ -3605,11 +3605,11 @@
       "infoTooltip": "<strong>آژیر هوای اوکراین</strong><br>هشدارهای هوای اوکراین به تفکیک استان از طریق Ubilling Aerial Alerts، هر ۱۵ ثانیه به‌روزرسانی می‌شود.<br><br>شامل هشدارهای ثابت سال ۲۰۲۲ نمی‌شود (استان لوهانسک، سواستوپل، کریمه) و هشدارهای پاک‌شده را برای ۹۰ ثانیه نگه می‌دارد تا از چشمک‌زنی جلوگیری شود."
     },
     "selfHost": {
-      "lockedDesc": "This install is self-hosted. Enter a desktop key in Settings to unlock Pro.",
-      "lockedCta": "Open Settings",
-      "upgradeDesc": "Your plan doesn't include this. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
-      "upgradeTabDesc": "You've reached your plan's {{cap}}-dashboard limit. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
-      "upgradeCta": "Upgrade to Pro Business"
+      "lockedDesc": "این نصب خودمیزبان است. برای باز کردن قفل Pro یک کلید دسکتاپ در تنظیمات وارد کنید.",
+      "lockedCta": "باز کردن تنظیمات",
+      "upgradeDesc": "طرح شما شامل این قابلیت نیست. در worldmonitor.app به Pro Business ارتقا دهید، سپس کلید دسکتاپ خود را دوباره وارد کنید.",
+      "upgradeTabDesc": "به سقف {{cap}} داشبورد طرح خود رسیده‌اید. در worldmonitor.app به Pro Business ارتقا دهید، سپس کلید دسکتاپ خود را دوباره وارد کنید.",
+      "upgradeCta": "ارتقا به Pro Business"
     }
   },
   "popups": {

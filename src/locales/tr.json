@@ -3536,11 +3536,11 @@
       "infoTooltip": "<strong>Ukrayna Sirenleri</strong><br>Ubilling Aerial Alerts aracılığıyla oblast başına Ukrayna hava saldırısı uyarıları, her 15 saniyede bir kontrol edilir.<br><br>2022'nin sürekli durma uyarılarını hariç tutar (Luhansk oblastı, Sevastopol, Kırım) ve temizlenmiş uyarıları titreşimi önlemek için 90 saniye bekletir."
     },
     "selfHost": {
-      "lockedDesc": "This install is self-hosted. Enter a desktop key in Settings to unlock Pro.",
-      "lockedCta": "Open Settings",
-      "upgradeDesc": "Your plan doesn't include this. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
-      "upgradeTabDesc": "You've reached your plan's {{cap}}-dashboard limit. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
-      "upgradeCta": "Upgrade to Pro Business"
+      "lockedDesc": "Bu kurulum kendi kendine barındırılıyor. Pro'nun kilidini açmak için Ayarlar'a bir masaüstü anahtarı girin.",
+      "lockedCta": "Ayarları Aç",
+      "upgradeDesc": "Planınız bu özelliği içermiyor. worldmonitor.app üzerinde Pro Business'a yükseltin, ardından masaüstü anahtarınızı yeniden girin.",
+      "upgradeTabDesc": "Planınızın {{cap}} panel sınırına ulaştınız. worldmonitor.app üzerinde Pro Business'a yükseltin, ardından masaüstü anahtarınızı yeniden girin.",
+      "upgradeCta": "Pro Business'a Yükselt"
     }
   },
   "popups": {

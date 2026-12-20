@@ -3536,11 +3536,11 @@
       "infoTooltip": "<strong>Ukraine-Sirenen</strong><br>Regionale ukrainische Luftalarm-Meldungen pro Oblast von Ubilling Aerial Alerts, alle 15 Sekunden abgerufen.<br><br>Schließt dauernde Alarme von 2022 aus (Oblast Luhansk, Sewastopol, Krim) und hält Entwarnungen 90 Sekunden lang zurück, um Flackern zu vermeiden."
     },
     "selfHost": {
-      "lockedDesc": "This install is self-hosted. Enter a desktop key in Settings to unlock Pro.",
-      "lockedCta": "Open Settings",
-      "upgradeDesc": "Your plan doesn't include this. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
-      "upgradeTabDesc": "You've reached your plan's {{cap}}-dashboard limit. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
-      "upgradeCta": "Upgrade to Pro Business"
+      "lockedDesc": "Diese Installation wird selbst gehostet. Geben Sie in den Einstellungen einen Desktop-Schlüssel ein, um Pro freizuschalten.",
+      "lockedCta": "Einstellungen öffnen",
+      "upgradeDesc": "Ihr Tarif umfasst diese Funktion nicht. Führen Sie auf worldmonitor.app ein Upgrade auf Pro Business durch und geben Sie dann Ihren Desktop-Schlüssel erneut ein.",
+      "upgradeTabDesc": "Sie haben das Limit von {{cap}} Dashboards Ihres Tarifs erreicht. Führen Sie auf worldmonitor.app ein Upgrade auf Pro Business durch und geben Sie dann Ihren Desktop-Schlüssel erneut ein.",
+      "upgradeCta": "Upgrade auf Pro Business"
     }
   },
   "popups": {

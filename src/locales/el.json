@@ -3536,11 +3536,11 @@
       "infoTooltip": "<strong>Σειρήνες Ουκρανίας</strong><br>Ειδοποιήσεις αερομαχίας ανά περιφέρεια Ουκρανίας μέσω Ubilling Aerial Alerts, ελεγχόμενες κάθε 15 δευτερόλεπτα.<br><br>Εξαιρούνται οι συνεχείς στάσιμες ειδοποιήσεις του 2022 (περιφέρεια Λουχάνσκ, Σεβαστούπολη, Κριμαία) και διατηρούνται οι διακοπείσες ειδοποιήσεις για 90 δευτερόλεπτα για την αποφυγή αναβοσβησίματος."
     },
     "selfHost": {
-      "lockedDesc": "This install is self-hosted. Enter a desktop key in Settings to unlock Pro.",
-      "lockedCta": "Open Settings",
-      "upgradeDesc": "Your plan doesn't include this. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
-      "upgradeTabDesc": "You've reached your plan's {{cap}}-dashboard limit. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
-      "upgradeCta": "Upgrade to Pro Business"
+      "lockedDesc": "Αυτή η εγκατάσταση είναι αυτο-φιλοξενούμενη. Εισαγάγετε ένα κλειδί desktop στις Ρυθμίσεις για να ξεκλειδώσετε το Pro.",
+      "lockedCta": "Άνοιγμα Ρυθμίσεων",
+      "upgradeDesc": "Το πρόγραμμά σας δεν περιλαμβάνει αυτή τη δυνατότητα. Αναβαθμίστε σε Pro Business στο worldmonitor.app και, στη συνέχεια, εισαγάγετε ξανά το κλειδί desktop.",
+      "upgradeTabDesc": "Φτάσατε το όριο των {{cap}} πινάκων του προγράμματός σας. Αναβαθμίστε σε Pro Business στο worldmonitor.app και, στη συνέχεια, εισαγάγετε ξανά το κλειδί desktop.",
+      "upgradeCta": "Αναβάθμιση σε Pro Business"
     }
   },
   "popups": {

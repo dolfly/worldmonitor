@@ -3605,11 +3605,11 @@
       "infoTooltip": "<strong>Sireni za Ukraine</strong><br>Onyo za shambulio la hewa za kila oblast ya Ukraine kupitia Ubilling Aerial Alerts, inayosurvey kila sekunde 15.<br><br>Inajumuisha onyo za kusimama kutoka 2022 (oblast ya Luhansk, Sevastopol, Crimea) na kuandika onyo zilizosafishwa kwa sekunde 90 ili kulingana na kufa kwa haraka."
     },
     "selfHost": {
-      "lockedDesc": "This install is self-hosted. Enter a desktop key in Settings to unlock Pro.",
-      "lockedCta": "Open Settings",
-      "upgradeDesc": "Your plan doesn't include this. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
-      "upgradeTabDesc": "You've reached your plan's {{cap}}-dashboard limit. Upgrade to Pro Business on worldmonitor.app, then re-enter your desktop key.",
-      "upgradeCta": "Upgrade to Pro Business"
+      "lockedDesc": "Usakinishaji huu unajiendesha mwenyewe. Weka funguo ya kompyuta katika Mipangilio ili kufungua Pro.",
+      "lockedCta": "Fungua Mipangilio",
+      "upgradeDesc": "Mpango wako haujumuishi hili. Boresha hadi Pro Business kwenye worldmonitor.app, kisha ingiza tena funguo yako ya kompyuta.",
+      "upgradeTabDesc": "Umefikia kikomo cha dashibodi {{cap}} za mpango wako. Boresha hadi Pro Business kwenye worldmonitor.app, kisha ingiza tena funguo yako ya kompyuta.",
+      "upgradeCta": "Boresha hadi Pro Business"
     }
   },
   "popups": {

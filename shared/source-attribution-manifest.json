@@ -3562,10 +3562,10 @@
           "path": "scripts/lib/discovery-drops.mjs"
         },
         {
-          "path": "src/app/panel-layout.ts"
+          "path": "src/config/variant-meta.ts"
         },
         {
-          "path": "src/config/variant-meta.ts"
+          "path": "src/config/variant-switcher.ts"
         }
       ]
     },
@@ -5424,10 +5424,10 @@
       "status": "excluded",
       "references": [
         {
-          "path": "src/app/panel-layout.ts"
+          "path": "src/config/variant-meta.ts"
         },
         {
-          "path": "src/config/variant-meta.ts"
+          "path": "src/config/variant-switcher.ts"
         }
       ]
     },
@@ -6302,10 +6302,10 @@
           "path": "scripts/lib/discovery-drops.mjs"
         },
         {
-          "path": "src/app/panel-layout.ts"
+          "path": "src/config/variant-meta.ts"
         },
         {
-          "path": "src/config/variant-meta.ts"
+          "path": "src/config/variant-switcher.ts"
         }
       ]
     },
@@ -14161,10 +14161,10 @@
           "path": "scripts/lib/discovery-drops.mjs"
         },
         {
-          "path": "src/app/panel-layout.ts"
+          "path": "src/config/variant-meta.ts"
         },
         {
-          "path": "src/config/variant-meta.ts"
+          "path": "src/config/variant-switcher.ts"
         }
       ]
     },
@@ -23745,9 +23745,6 @@
           "path": "server/worldmonitor/intelligence/v1/_country-brief-evidence.ts"
         },
         {
-          "path": "src/app/panel-layout.ts"
-        },
-        {
           "path": "src/components/CountryBriefController.ts"
         },
         {
@@ -23770,6 +23767,9 @@
         },
         {
           "path": "src/config/variant-meta.ts"
+        },
+        {
+          "path": "src/config/variant-switcher.ts"
         },
         {
           "path": "src/embed/embed-url.ts"

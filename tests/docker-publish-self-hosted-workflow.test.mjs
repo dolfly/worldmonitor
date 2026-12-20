@@ -67,6 +67,29 @@ test('the self-hosted workflow accepts the dispatch and tags latest for a releas
   assert.match(latest, /!contains\(github\.ref, '-'\)/, 'a pre-release tag must not move latest');
 });
 
+test('a fork builds the app image with an empty VITE_SITE_ORIGIN; upstream keeps production', () => {
+  const steps = selfHosted.jobs.docker.steps;
+
+  const origin = theStepNamed(steps, 'Compute the self-hosted site-origin build arg');
+  assert.equal(origin.id, 'site-origin');
+  assert.equal(
+    origin.if,
+    "github.repository != 'koala73/worldmonitor' && matrix.image == 'worldmonitor-selfhosted'",
+    'only a fork publishing the app image may override the site origin'
+  );
+  assert.match(origin.run, /VITE_SITE_ORIGIN=/, 'the build arg must be empty so entry links become root-relative');
+
+  const builds = steps.filter((s) => String(s.uses ?? '').startsWith('docker/build-push-action@'));
+  assert.equal(builds.length, 2, 'smoke build + publish build');
+  for (const build of builds) {
+    assert.equal(
+      build.with['build-args'],
+      '${{ steps.site-origin.outputs.build-args }}',
+      'the smoke build and the publish build must both build with the fork site origin'
+    );
+  }
+});
+
 test('main-side runs move `main` and never `latest`, so a clone pulls images from its own tree', () => {
   const meta = selfHosted.jobs.docker.steps.find((s) => String(s.uses ?? '').startsWith('docker/metadata-action'));
   const rules = meta.with.tags.split('\n').map((line) => line.trim()).filter(Boolean);

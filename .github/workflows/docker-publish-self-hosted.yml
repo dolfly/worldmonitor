@@ -124,6 +124,19 @@ jobs:
           SHORT_SHA="$(git rev-parse --short=7 HEAD)"
           echo "FORK_TAG=v${VERSION}-${SHORT_SHA}" >> "$GITHUB_ENV"
 
+      # A fork serves the self-hosted app image as the site itself, so its own
+      # entry links (canonical, og/twitter, JSON-LD, the dashboard entry) must
+      # resolve on whatever host serves the page, not the public
+      # www.worldmonitor.app. An empty VITE_SITE_ORIGIN makes them
+      # root-relative (see SELF_HOSTING.md "Privacy switches" and
+      # src/config/site-origin.ts). Upstream keeps the Dockerfile's production
+      # default. Only the app image declares the ARG; the other three images
+      # ignore an unused build arg, but this is gated to the app image anyway.
+      - name: Compute the self-hosted site-origin build arg
+        id: site-origin
+        if: github.repository != 'koala73/worldmonitor' && matrix.image == 'worldmonitor-selfhosted'
+        run: echo 'build-args=VITE_SITE_ORIGIN=' >> "$GITHUB_OUTPUT"
+
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: matrix.image == 'worldmonitor-selfhosted'
         with:
@@ -195,6 +208,7 @@ jobs:
           provenance: false
           sbom: false
           platforms: linux/amd64
+          build-args: ${{ steps.site-origin.outputs.build-args }}
           tags: worldmonitor-smoke:candidate
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
@@ -253,6 +267,7 @@ jobs:
           provenance: mode=max
           sbom: true
           platforms: linux/amd64,linux/arm64
+          build-args: ${{ steps.site-origin.outputs.build-args }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           annotations: ${{ steps.meta.outputs.annotations }}

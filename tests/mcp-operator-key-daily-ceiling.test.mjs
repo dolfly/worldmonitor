@@ -15,7 +15,14 @@ const CONTEXT = { kind: 'env_key', apiKey: OPERATOR_KEY };
 const TOOL = 'get_food_stocks';
 
 const originalFetch = globalThis.fetch;
-afterEach(() => { globalThis.fetch = originalFetch; });
+const ORIGINAL_ENV = { ...process.env };
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+  for (const key of Object.keys(process.env)) {
+    if (!(key in ORIGINAL_ENV)) delete process.env[key];
+  }
+  Object.assign(process.env, ORIGINAL_ENV);
+});
 
 function stubData() {
   let calls = 0;
@@ -68,6 +75,42 @@ describe('MCP operator-key daily ceiling', () => {
     const body = await response.json();
     assert.equal(body.error, undefined, JSON.stringify(body.error));
     assert.equal(fetches(), 1);
+  });
+
+  it('uses a configured per-key MCP daily ceiling (DO-684 R8)', async () => {
+    process.env.WORLDMONITOR_KEY_QUOTAS = `{"${OPERATOR_KEY}":{"mcpDay":123}}`;
+    stubData();
+    const mock = makePipelineMock();
+    const response = await call({ redisPipeline: mock.pipeline });
+    const body = await response.json();
+    assert.equal(body.error, undefined, JSON.stringify(body.error));
+    const reservation = mock.ops.flat().find((cmd) => cmd[0] === 'EVAL' && Number(cmd[2]) === 2);
+    assert.ok(reservation, 'expected a reserveQuota EVAL');
+    assert.equal(Number(reservation[5]), 123);
+  });
+
+  it('rejects once a configured per-key MCP ceiling is spent (DO-684 R8)', async () => {
+    process.env.WORLDMONITOR_KEY_QUOTAS = `{"${OPERATOR_KEY}":{"mcpDay":3}}`;
+    const fetches = stubData();
+    const mock = makePipelineMock({ initialCount: 3 });
+    const response = await call({ redisPipeline: mock.pipeline });
+    const body = await response.json();
+    assert.equal(response.status, 429);
+    assert.equal(body.error?.code, -32029);
+    assert.ok(response.headers.get('Retry-After'));
+    assert.equal(fetches(), 0);
+  });
+
+  it('keeps the default ceiling for a key absent from the quota config (DO-684 R8)', async () => {
+    process.env.WORLDMONITOR_KEY_QUOTAS = '{"some-other-key":{"mcpDay":7}}';
+    stubData();
+    const mock = makePipelineMock();
+    const response = await call({ redisPipeline: mock.pipeline });
+    const body = await response.json();
+    assert.equal(body.error, undefined, JSON.stringify(body.error));
+    const reservation = mock.ops.flat().find((cmd) => cmd[0] === 'EVAL' && Number(cmd[2]) === 2);
+    assert.ok(reservation, 'expected a reserveQuota EVAL');
+    assert.equal(Number(reservation[5]), OPERATOR_KEY_DAILY_CEILINGS.mcpUnits);
   });
 
   // ChatGPT opens the country view with no country; that picker open charges nothing on any plan.

@@ -105,8 +105,9 @@ Sign-in stays off on the stock image. It needs the frontend built with `VITE_CLE
 | `SELFHOST_LLM_DAILY_QUOTA` | unset | Daily cap on dashboard-AI (direct LLM) calls in this install, applied per client IP for anonymous sessions and per operator key. Unset keeps the built-in defaults — 50/day/IP for the anonymous country-brief route, 5000/day/key for operator keys. `0` denies every direct-LLM call. |
 | `SELFHOST_DEFAULT_PLAN` | `free` | Plan assigned to new local-account registrations (see [Local accounts](#local-accounts)): `free`, `pro`, `pro_business`, or `enterprise`. |
 | `SELFHOST_LOCAL_PLANS` | unset | Operator plan grants for local accounts, `email=plan,...` (e.g. `admin@example.com=pro_business`). Evaluated when a session is minted or `/me` is read, so changing it and recreating the container takes effect on the next load. |
+| `WORLDMONITOR_KEY_QUOTAS` | unset | Per-key REST/MCP quotas for operator keys listed in `WORLDMONITOR_VALID_KEYS`, as one JSON object: `{"key-a":{"rpm":60,"day":1000,"mcpDay":500}}`. `rpm` = REST requests/minute (default 1000); `day` = REST requests/day (default 100000); `mcpDay` = MCP tool calls/day (default 10000). Each field is optional. A key with `rpm`/`day` configured enforces its REST limits even while `API_RATE_LIMIT_ENFORCE` is off; a key with only `mcpDay` changes just the MCP ceiling; unconfigured keys keep the legacy behaviour exactly. |
 
-Both variables are passed through `docker-compose.yml`. Native installs set them in the sidecar's environment.
+These variables are passed through `docker-compose.yml`. Native installs set them in the sidecar's environment.
 
 ## Local accounts
 

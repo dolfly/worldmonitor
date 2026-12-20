@@ -127,6 +127,7 @@ import {
   operatorKeyQuotaPrincipal,
   reportHighUsageIfCrossed,
 } from './_shared/high-usage-alarm';
+import { resolveOperatorKeyQuota } from './_shared/operator-key-quota';
 import {
   deliverUsageEvents,
   buildRequestEvent,
@@ -2622,10 +2623,22 @@ export function createDomainGateway(
         // the contract allowance: requests between the two are served and
         // billed as overage.
         let account: AccountRateLimitPlan | null = null;
+        // A configured operator-key quota (WORLDMONITOR_KEY_QUOTAS) enforces
+        // its own limits even while API_RATE_LIMIT_ENFORCE is off; see below.
+        let enterpriseKeyQuotaConfigured = false;
         if (isEnterpriseAuth) {
-          perMinute = ENTERPRISE_API_RATE_LIMIT; // hardcoded — no entitlement row
-          // A circuit-breaker ceiling, not a plan limit (high-usage-alarm.ts).
-          allowance = OPERATOR_KEY_DAILY_CEILINGS.restRequests;
+          // Self-host operators can pin per-key rpm/day limits for their
+          // WORLDMONITOR_VALID_KEYS (DO-684 R9). A configured key replaces the
+          // legacy hardcoded burst/ceiling; an unconfigured key keeps them.
+          const quota = resolveOperatorKeyQuota(enterpriseCredential);
+          // REST enforcement only switches on when a REST field is present:
+          // a key configured solely for MCP (`mcpDay`) must not flip its REST
+          // traffic from shadow to enforced at the legacy values.
+          enterpriseKeyQuotaConfigured = quota !== undefined && (quota.rpm !== undefined || quota.day !== undefined);
+          perMinute = quota?.rpm ?? ENTERPRISE_API_RATE_LIMIT; // hardcoded — no entitlement row
+          // A circuit-breaker ceiling, not a plan limit (high-usage-alarm.ts),
+          // unless the operator pinned a per-key daily limit.
+          allowance = quota?.day ?? OPERATOR_KEY_DAILY_CEILINGS.restRequests;
           planKey = 'enterprise'; // top tier — named in the 429, but no upgrade_url
           usage.tier = 3; // enterprise tier — no entitlement row to read it from
           // (plan_key defaults to 'enterprise' in buildUsageIdentity)
@@ -2673,9 +2686,11 @@ export function createDomainGateway(
         }
 
         // Account limits are contract terms, not the self-serve rollout, so
-        // they are enforced whatever API_RATE_LIMIT_ENFORCE says. Everyone
-        // else stays governed by the flag exactly as before.
-        const enforce = flagEnforce || account !== null;
+        // they are enforced whatever API_RATE_LIMIT_ENFORCE says. A configured
+        // operator-key quota is enforced for the same reason: the operator asked
+        // for the limit. Everyone else stays governed by the flag exactly as
+        // before.
+        const enforce = flagEnforce || account !== null || enterpriseKeyQuotaConfigured;
         if (perMinute > 0 && identity) {
           // #4635 — informative 429 upgrade link; omitted for enterprise/top tier.
           const upgradeUrl =

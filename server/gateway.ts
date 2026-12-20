@@ -619,6 +619,7 @@ const RPC_CACHE_TIER: Record<string, CacheTier> = {
 };
 
 import { PREMIUM_RPC_PATHS } from '../src/shared/premium-paths';
+import { isSelfHostLocalDatasetPath } from './_shared/selfhost-local-datasets';
 
 /**
  * Routes that answer with one account's private data, read by the user id the
@@ -1770,7 +1771,17 @@ export function createDomainGateway(
       if (router.match(getProbe)) directLlmPolicyRequest = getProbe;
     }
     const requiresDirectLlmQuota = !internalMcpVerified && await shouldReserveGatewayDirectLlmQuota(directLlmPolicyRequest, pathname);
-    const isTierGated = !internalMcpVerified && !isPublicNoAuthRpc && !seedRefreshVerified && !relayWarmPingVerified && getRequiredTier(pathname) !== null;
+    // Docker self-host recreates the Pro Intelligence datasets locally (DO-686,
+    // R11). The operator's `SELFHOST_UNLOCK_ALL=1` switch already opens the
+    // frontend panels; here it also opens the server gate for the seeder-backed
+    // premium dataset routes, which read the install's own Redis and spend no
+    // paid upstream key. Paid-upstream lookups and the API-only surface stay
+    // gated (see server/_shared/selfhost-local-datasets.ts).
+    const selfHostLocalDataset =
+      process.env.LOCAL_API_MODE === 'docker' &&
+      process.env.SELFHOST_UNLOCK_ALL === '1' &&
+      isSelfHostLocalDatasetPath(pathname);
+    const isTierGated = !internalMcpVerified && !isPublicNoAuthRpc && !seedRefreshVerified && !relayWarmPingVerified && !selfHostLocalDataset && getRequiredTier(pathname) !== null;
     // Docker self-hosting has no Clerk/Convex entitlement backend. Its browser
     // still obtains and presents a server-signed anonymous session, so that
     // proof remains the gateway authentication boundary on this one route.
@@ -1780,7 +1791,7 @@ export function createDomainGateway(
       (request.method === 'GET' || request.method === 'HEAD') &&
       pathname === COUNTRY_INTEL_BRIEF_PATH &&
       process.env.LOCAL_API_MODE === 'docker';
-    const needsLegacyProBearerGate = !internalMcpVerified && !isPublicNoAuthRpc && PREMIUM_RPC_PATHS.has(pathname) && !isTierGated;
+    const needsLegacyProBearerGate = !internalMcpVerified && !isPublicNoAuthRpc && PREMIUM_RPC_PATHS.has(pathname) && !isTierGated && !selfHostLocalDataset;
     const isProFreshCacheRpc = PRO_FRESH_CACHE_RPC_PATHS.has(pathname);
     const needsProFreshnessResolution =
       !internalMcpVerified &&
@@ -2279,6 +2290,7 @@ export function createDomainGateway(
     // session the handler refuses the operator key itself (401).
     if (
       !dockerSelfHostSessionAuthorized &&
+      !selfHostLocalDataset &&
       (!isEnterpriseAuth || (isAccountPrivateRpc && Boolean(sessionUserId))) &&
       !internalMcpVerified &&
       !seedRefreshVerified &&

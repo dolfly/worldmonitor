@@ -228,6 +228,11 @@ jobs:
       # and the sidecar under supervisord. Run it and request the SPA entry and
       # /pro/ before anything is pushed. The relay and the REST proxy need a
       # live Redis to do anything, so their gate is the build itself.
+      #
+      # /pro is unmounted on self-hosted fork builds (DO-677 P1-2): the
+      # marketing pricing page would leak self-host traffic to
+      # worldmonitor.app, so nginx answers 404 there. The smoke gate must match
+      # that contract instead of asserting a 200.
       - name: Smoke the app image before publishing it
         if: matrix.smoke
         run: |
@@ -252,15 +257,19 @@ jobs:
 
           failed=""
           for path in / /pro/; do
+            expected="200"
+            if [ "$path" = "/pro/" ]; then
+              expected="404"
+            fi
             code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8080${path}")"
-            if [ "$code" != "200" ]; then
-              echo "::error::GET ${path} returned ${code}, expected 200"
+            if [ "$code" != "$expected" ]; then
+              echo "::error::GET ${path} returned ${code}, expected ${expected}"
               failed="yes"
-            elif [ -z "$(curl -fsS "http://127.0.0.1:8080${path}")" ]; then
+            elif [ "$expected" = "200" ] && [ -z "$(curl -fsS "http://127.0.0.1:8080${path}")" ]; then
               echo "::error::GET ${path} returned 200 with an empty body"
               failed="yes"
             else
-              echo "GET ${path} -> 200"
+              echo "GET ${path} -> ${code}"
             fi
           done
 

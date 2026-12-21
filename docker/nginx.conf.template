@@ -103,14 +103,16 @@ http {
 
     location ^~ /pro/assets/ {
       include /etc/nginx/security_headers.conf;
-      try_files $uri =404;
-      add_header Cache-Control "public, max-age=31536000, immutable";
+      return 404;
     }
 
+    # Self-hosted fork installs have no SaaS checkout: the /pro marketing pages
+    # would leak self-host traffic to worldmonitor.app. Unmount the route
+    # instead of serving /pro/index.html (DO-677 P1-2 / R1).
     location ^~ /pro {
       include /etc/nginx/security_headers.conf;
-      try_files $uri /pro/index.html;
-      add_header Cache-Control "no-cache, no-store, must-revalidate";
+      add_header Cache-Control "no-store" always;
+      return 404;
     }
 
     location /api/ {

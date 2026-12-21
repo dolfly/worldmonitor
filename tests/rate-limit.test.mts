@@ -51,6 +51,15 @@ async function importFreshRateLimitModule() {
   return import(`../server/_shared/rate-limit.ts?test=${Date.now()}-${Math.random()}`);
 }
 
+// `api/_api-key-rate-limit.js` memoizes its Redis singleton and per-limit
+// burst limiter Map at module scope, and shares `_rate-limit-fallback.js`'s
+// `luaUnsupported` latch. A query-string import gives a fresh limiter Map;
+// the shared latch is reset by `__resetRateLimitForTest()` in the describe
+// block's afterEach.
+async function importFreshApiKeyRateLimitModule() {
+  return import(`../api/_api-key-rate-limit.js?test=${Date.now()}-${Math.random()}`);
+}
+
 describe('rate-limit getClientIp (#3531 — drop spoofable x-forwarded-for)', () => {
   afterEach(() => { delete process.env.CF_EDGE_PROOF_SECRET; });
 
@@ -1573,5 +1582,39 @@ describe('EVALSHA-unsupported fallback (#7c — self-hosted redis-rest proxy blo
     );
     assert.equal(blocked?.status, 429);
     assert.equal(blocked.headers.get('X-RateLimit-Limit'), '1');
+  });
+
+  it('checkBurst enforces a per-key rpm quota through the non-Lua fixed-window fallback (DO-677 P0-1)', async () => {
+    // The per-account burst limiter in api/_api-key-rate-limit.js used the
+    // Upstash sliding-window Lua directly, which the self-host redis-rest proxy
+    // rejects (script not pinned) — so `checkBurst` returned `ok: null` and the
+    // gateway served every request (fail-open). It must route through
+    // limitWithFallback like the global per-IP limiter does.
+    const pipelineHandler = makeProxyPipelineHandler();
+    let luaAttempts = 0;
+    globalThis.fetch = (async (_url: string, init?: RequestInit) => {
+      const commands = JSON.parse(String(init?.body)) as unknown[][];
+      if (commands.some((c) => /^(EVAL|EVALSHA|SCRIPT)$/i.test(String(c[0])))) {
+        luaAttempts++;
+        return new Response(JSON.stringify(commands.map(() => ({
+          error: 'Command not allowed: EVAL (script not in the pinned allowlist)',
+        }))), { status: 200 });
+      }
+      return new Response(JSON.stringify(pipelineHandler(commands)), { status: 200 });
+    }) as typeof fetch;
+
+    const mod = await importFreshApiKeyRateLimitModule();
+
+    assert.deepEqual(await mod.checkBurst(2, 'operator-key-a'), { ok: true });
+    assert.deepEqual(await mod.checkBurst(2, 'operator-key-a'), { ok: true });
+
+    const blocked = await mod.checkBurst(2, 'operator-key-a');
+    assert.equal(blocked.ok, false, 'the third request must exceed the rpm limit of 2');
+    assert.equal(blocked.limit, 2);
+    assert.equal(typeof blocked.reset, 'number', 'reset must be a Unix epoch in milliseconds');
+    assert.equal(luaAttempts, 1, 'exactly one Lua attempt before the unsupported-command detection latches');
+
+    // A different key gets its own fixed-window counter.
+    assert.deepEqual(await mod.checkBurst(2, 'operator-key-b'), { ok: true });
   });
 });

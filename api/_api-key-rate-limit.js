@@ -18,6 +18,7 @@
 import { getKeyPrefix } from './_upstash-json.js';
 import { loadUpstashRatelimit } from './_upstash-ratelimit.js';
 import { upstashRedisOptions } from './_upstash-redis-options.js';
+import { limitWithFallback } from './_rate-limit-fallback.js';
 
 /** Hardcoded per-minute burst for enterprise env keys — they carry no Convex
  *  entitlement (gateway.ts:1006-1007 skips checkEntitlement), so this cannot
@@ -81,6 +82,13 @@ function unavailableBurst(reason) {
 /**
  * Evaluate account burst admission. Unavailable is not a denial: callers retain
  * daily metering and their existing fallback policy without claiming admission.
+ *
+ * The Upstash sliding-window limiter runs over an EVAL/EVALSHA Lua script. The
+ * self-hosted `docker/redis-rest-proxy.mjs` blocks Lua unless the exact script
+ * text is pinned, so on a self-hosted install the SDK path fails open
+ * (`ok: null`). Route through `limitWithFallback` so the same non-Lua
+ * fixed-window (INCR + EXPIRE-NX + TTL) the global per-IP limiter uses is
+ * adopted here too, keeping `rpm` quotas actually enforced behind the proxy.
  * @param {number} perMinute
  * @param {string} identity
  * @returns {Promise<{ok: true} | {ok: false, limit: number, reset: number} | {ok: null, reason: 'not_configured' | 'timeout' | 'error'}>}
@@ -90,7 +98,18 @@ export async function checkBurst(perMinute, identity) {
     const limiter = await getBurstLimiter(perMinute);
     if (!limiter)
       return unavailableBurst('not_configured');
-    const { success, limit, reset, reason } = await limiter.limit(identity);
+    // `fallbackKey` mirrors the global limiter's `rl:fw:<identifier>`: the
+    // Lua bucket is `${prefix}:${identity}` and the fixed-window bucket is
+    // `${prefix}:fw:${identity}`, so a fallback switch mid-window cannot
+    // double-count against the Lua sliding window. Sent verbatim (`raw`), so
+    // the deployment prefix must already be baked in.
+    const { success, limit, reset, reason } = await limitWithFallback(
+      limiter,
+      identity,
+      `${getKeyPrefix()}rl:apikey:min:fw:${identity}`,
+      perMinute,
+      60,
+    );
     if (reason === 'timeout')
       return unavailableBurst('timeout');
     if (!success)

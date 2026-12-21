@@ -62,11 +62,11 @@ RUN node scripts/generate-inventory-facts.mjs
 RUN node docker/build-handlers.mjs
 
 # public/pro/ is a build product, not committed bytes (#6898), so this image has
-# to build it. Skipping it does NOT 404: this image installs docker/nginx.conf,
-# whose `location /` ends in `try_files $uri $uri/ /dashboard.html`,
-# so /pro would quietly serve the dashboard SPA shell with a 200 — wrong content
-# under a real URL, which is worse than a missing page. (docker/Dockerfile is the
-# one with an explicit `location ^~ /pro` block, in nginx.conf.template.)
+# to build it. Skipping it does NOT 404 by itself, but docker/nginx.conf now
+# carries an explicit `location ^~ /pro` block that returns 404 (DO-677 P1-2):
+# the /pro marketing pages leak self-host traffic to worldmonitor.app, so the
+# route is unmounted rather than served. (docker/Dockerfile's nginx.conf.template
+# carries the same `location ^~ /pro` block.)
 # build:pro installs pro-test's own lockfile.
 # Self-hosting switches (#11477), read by Vite as VITE_* env during the build.
 # Declared here so changing one does not invalidate the npm ci layer, and

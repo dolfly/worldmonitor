@@ -182,6 +182,7 @@ import { loadMcpPanels, saveMcpPanel } from '@/services/mcp-store';
 import type { McpPanelSpec } from '@/services/mcp-store';
 import { getAuthState, subscribeAuthState } from '@/services/auth-state';
 import type { AuthSession } from '@/services/auth-state';
+import { isClerkAuthEnabled } from '@/services/clerk';
 import { PanelGateReason, getPanelGateReason, hasPremiumAccess, readPremiumAccessGrant, resolveBillingAwareGateReason, resolveGateAction } from '@/services/panel-gating';
 import { evaluateTabCap, exportLockToGateReason } from '@/services/gates/export';
 import { primeExportGateActivation } from '@/services/gates/export-resolver';
@@ -1953,7 +1954,7 @@ export class PanelLayoutManager implements AppModule {
         <div class="mobile-menu-account" aria-label="Account">
           <span class="mobile-menu-account-icon" aria-hidden="true">◯</span>
           <div id="mobileAuthWidgetMount"></div>
-          <button class="mobile-auth-fallback" id="mobileAuthFallback" type="button">Sign In</button>
+          ${isClerkAuthEnabled() ? `<button class="mobile-auth-fallback" id="mobileAuthFallback" type="button">Sign In</button>` : ''}
         </div>
         <div class="mobile-menu-divider"></div>
         ${(() => {

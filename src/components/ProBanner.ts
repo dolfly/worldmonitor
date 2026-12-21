@@ -16,6 +16,7 @@ import {
 import { getCurrentClerkUser, isClerkAuthEnabled } from '@/services/clerk';
 import { getSecretState } from '@/services/runtime-config';
 import { isProWidgetEnabled, isWidgetFeatureEnabled } from '@/services/widget-store';
+import { isSelfHosted } from '@/services/self-host-key';
 import {
   applyProBannerEntitlementHint,
   decideProBannerMount,
@@ -338,6 +339,15 @@ export function showProBanner(container: HTMLElement): void {
   // regardless of premium state, so caching here covers both "initially
   // free" and "initially premium then downgrade" trajectories.
   bannerContainer = container;
+  // A self-hosted fork install has no SaaS checkout: "Upgrade to Pro" would
+  // point at the upstream /pro pricing page and leak self-host traffic to
+  // worldmonitor.app. Unlock there is the desktop key (Settings) or the
+  // operator unlock-all switch, not a purchase, so never mount the strip
+  // (DO-677 P1-2 / R1). Clear any pre-paint CLS reservation too.
+  if (isSelfHosted()) {
+    setReservation(false);
+    return;
+  }
   // Start the promotion's price load while auth settles.
   const runningPromo = bannerPromo();
   if (runningPromo) void loadPromoPrices(runningPromo);

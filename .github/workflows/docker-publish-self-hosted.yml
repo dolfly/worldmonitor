@@ -16,19 +16,23 @@ name: Publish self-hosted Docker images
 # so self-hosting with docker-compose.yml can pull instead of building.
 #
 # Two kinds of run, tagged differently on purpose:
-#   - A release tag (a person publishes it, or build-desktop.yml dispatches the
-#     one it publishes itself) cuts the version tags and, unless it is a
-#     pre-release, moves `latest`.
-#   - A push to dev, the daily cron and a dispatch against dev move `dev`
-#     and publish `sha-<commit>`.
+#   - Upstream (koala73/worldmonitor) keeps its own scheme: a release tag cuts
+#     the semver version tags and, unless it is a pre-release, moves `latest`;
+#     a push to `main`, the daily cron and a dispatch against `main` move
+#     `main` and publish `sha-<commit>`.
+#   - The fork (dolfly/worldmonitor) has one deployable tag. A fork release is
+#     cut as a `v<upstream-version>-fix.<N>` tag (N increments per fork
+#     release), pushed as a `v*-fix.*` tag, and that tag ref's name is the
+#     deployable image tag. A push to `dev`, the daily cron and a dispatch
+#     against `dev` publish `sha-<commit>` alone — build evidence, never a
+#     deployable tag. `latest`, `dev` and `v<version>-<short-sha>` are no
+#     longer deployable tags.
 #
 # The fork publishes its self-hosted images from `dev`, the branch that carries
 # fork-only changes on top of upstream `main` (see
-# docs/architecture/branch-strategy.md). Each `dev` build is double-tagged
-# `v<upstream-version>-<short-sha>` + `latest` so a deployment can pin a build
-# or follow the newest fork image. `main` tracks upstream and no longer
-# publishes fork images. Upstream's own copy keeps its `main` / `sha-` / semver
-# tag scheme and its compose file defaults WM_IMAGE_TAG to `main`.
+# docs/architecture/fork-branch-strategy.md). `main` tracks upstream and no
+# longer publishes fork images. Upstream's own copy keeps its `main` / `sha-` /
+# semver tag scheme and its compose file defaults WM_IMAGE_TAG to `main`.
 #
 # build-desktop.yml publishes the release with GITHUB_TOKEN, which raises no
 # `release` event for other workflows, so it dispatches this workflow on the
@@ -50,10 +54,13 @@ on:
     types: [published]
   push:
     branches: [dev]
+    tags:
+      - 'v*-fix.*'
     # The root Dockerfile runs `COPY . .`, so application changes reach the
     # images too, but a wide filter would rebuild every multi-arch image on
     # almost every merge. These paths define the images themselves; the daily
-    # cron picks up everything else.
+    # cron picks up everything else. GitHub does not evaluate the paths filter
+    # for tag pushes, so a `v*-fix.*` tag always triggers a build.
     paths:
       - 'Dockerfile'
       - 'Dockerfile.relay'
@@ -123,16 +130,25 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
-      # A fork publishes to its own GHCR namespace with a tag naming the
-      # upstream version it was forked from, plus :latest (the deployment's
-      # double-tag convention). Upstream keeps its semver / `sha-` / `main`
-      # tags untouched.
-      - name: Compute the fork release tag
-        if: github.repository != 'koala73/worldmonitor'
+      # A fork publishes to its own GHCR namespace. Its one deployable tag is
+      # `v<upstream-version>-fix.<N>`, cut on the fork's own cadence (N
+      # increments per fork release) and pushed as a `v*-fix.*` tag. This step
+      # only guards that a tag ref can never publish a deployable tag with the
+      # wrong upstream version (e.g. v2.11.12-fix.1 while package.json is still
+      # 2.11.11) or without the -fix.<N> shape. Upstream keeps its semver /
+      # `sha-` / `main` tags untouched.
+      - name: Require the fork release tag to be v<version>-fix.<N>
+        if: github.repository != 'koala73/worldmonitor' && github.ref_type == 'tag'
         run: |
           VERSION="$(grep -m1 '"version"' package.json | sed -E 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/')"
-          SHORT_SHA="$(git rev-parse --short=7 HEAD)"
-          echo "FORK_TAG=v${VERSION}-${SHORT_SHA}" >> "$GITHUB_ENV"
+          TAG="${GITHUB_REF_NAME}"
+          case "$TAG" in
+            "v${VERSION}-fix."[0-9]*) ;;
+            *)
+              echo "::error::Release tag ${TAG} must be v${VERSION}-fix.<N> (a fork release), not a plain or differently-versioned tag."
+              exit 1
+              ;;
+          esac
 
       # A fork serves the self-hosted app image as the site itself, so its own
       # entry links (canonical, og/twitter, JSON-LD, the dashboard entry) must
@@ -191,19 +207,20 @@ jobs:
           # included; turning it off leaves the `latest` rule below as the one
           # place it is decided.
           flavor: latest=false
-          # `latest` follows a non-prerelease v* tag, whether it arrives as a
-          # release event or as the dispatch build-desktop.yml sends. `dev`
-          # follows dev and nothing else. A fork additionally tags each dev
-          # build `v<upstream-version>-<short-sha>` + `latest` so a deployment
-          # can pin a build or follow the newest fork image.
+          # Upstream (koala73/worldmonitor) keeps its own scheme: a release tag
+          # cuts the semver version tags and, unless it is a pre-release, moves
+          # `latest`; `main` follows main. The fork has exactly one deployable
+          # tag, `v<upstream-version>-fix.<N>`, read from the tag ref's own
+          # name — a build can never invent a tag the releaser did not cut.
+          # `sha-<commit>` is the only other tag, a per-commit build marker
+          # (evidence), never a deployable tag. No `latest`, no `dev`, no
+          # `v<version>-<short-sha>`.
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-') }}
-            type=raw,value=dev,enable=${{ github.ref == 'refs/heads/dev' }}
+            type=semver,pattern={{version}},enable=${{ github.repository == 'koala73/worldmonitor' }}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ github.repository == 'koala73/worldmonitor' }}
+            type=raw,value=latest,enable=${{ github.repository == 'koala73/worldmonitor' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-') }}
             type=sha,prefix=sha-
-            type=raw,value=${{ env.FORK_TAG }},enable=${{ github.ref == 'refs/heads/dev' && github.repository != 'koala73/worldmonitor' }}
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/dev' && github.repository != 'koala73/worldmonitor' }}
+            type=raw,value=${{ github.ref_name }},enable=${{ github.repository != 'koala73/worldmonitor' && github.ref_type == 'tag' && startsWith(github.ref_name, 'v') && contains(github.ref_name, '-fix.') }}
 
       # The docker exporter does not support attestations, hence provenance and
       # sbom off here; the published build below sets both.
@@ -316,7 +333,7 @@ jobs:
           TITLE: 'Self-hosted Docker rebuild of dev failed'
         run: |
           set -euo pipefail
-          body="The ${GITHUB_EVENT_NAME}-triggered rebuild of the self-hosted images (ghcr.io/koala73/worldmonitor-selfhosted, -ais-relay, -redis-rest, -seeders, -digest-notifications) failed, so the \`dev\` tag may lag the compose file on \`dev\`.
+          body="The ${GITHUB_EVENT_NAME}-triggered rebuild of the self-hosted images (ghcr.io/koala73/worldmonitor-selfhosted, -ais-relay, -redis-rest, -seeders, -digest-notifications) failed, so the \`sha-<commit>\` build marker for \`dev\` may lag the compose file on \`dev\`.
 
           Run: ${RUN_URL}
           Commit: ${GITHUB_SHA}

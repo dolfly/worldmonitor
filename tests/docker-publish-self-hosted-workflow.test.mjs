@@ -90,18 +90,18 @@ test('a fork builds the app image with an empty VITE_SITE_ORIGIN; upstream keeps
   }
 });
 
-test('dev-side runs move `dev` and never `latest`; the compose file still defaults to the upstream `main` tag', () => {
+test('dev-side runs publish only `sha-<commit>` and no `dev` or `latest`; the compose file still defaults to the upstream `main` tag', () => {
   const meta = selfHosted.jobs.docker.steps.find((s) => String(s.uses ?? '').startsWith('docker/metadata-action'));
   const rules = meta.with.tags.split('\n').map((line) => line.trim()).filter(Boolean);
-  const dev = rules.find((line) => line.includes('value=dev'));
-  assert.ok(dev, 'no dev tag rule');
-  assert.match(dev, /github\.ref == 'refs\/heads\/dev'/);
-  assert.equal(meta.with.flavor, 'latest=false', 'latest must be decided by the explicit rule alone');
+  assert.ok(!rules.some((line) => line.includes('value=dev')), 'the fork must not float a dev tag');
   assert.ok(rules.some((line) => line.startsWith('type=sha')), 'every run publishes sha-<commit>');
+  assert.equal(meta.with.flavor, 'latest=false', 'latest must be decided by the explicit rule alone');
 
-  // The fork's compose file keeps the upstream image namespace and its `main`
-  // tag default; the fork's own images publish under ghcr.io/dolfly/* from
-  // `dev` and are selected by a deployment override, not this file.
+  // The fork's single deployable tag is v<version>-fix.<N>; no `latest` /
+  // `dev` / v<version>-<sha> alias exists. The compose file keeps the upstream
+  // image namespace and its `main` tag default; the fork's own images publish
+  // under ghcr.io/dolfly/* and are selected by a deployment override, not this
+  // file.
   for (const [service, def] of Object.entries(compose.services)) {
     if (!def.build) continue;
     assert.match(def.image, /:\$\{WM_IMAGE_TAG:-main\}$/, `${service}: compose must default to the main tag`);

@@ -55,6 +55,7 @@ const frontend = loadYaml(readFileSync(resolve(workflowsDir, 'docker-publish.yml
 test('self-hosted workflow publishes from dev, never from main', () => {
   const triggers = selfHosted.on ?? selfHosted[true];
   assert.deepEqual(triggers.push.branches, ['dev'], 'push trigger must list dev only');
+  assert.deepEqual(triggers.push.tags, ['v*-fix.*'], 'push trigger must list the v*-fix.* release tag only');
   assert.ok(triggers.push.paths.includes('.github/workflows/docker-publish-self-hosted.yml'),
     'workflow must rebuild itself when the workflow file changes (merge-to-dev produces artifacts)');
   const concurrency = selfHosted.concurrency.group;
@@ -62,18 +63,20 @@ test('self-hosted workflow publishes from dev, never from main', () => {
 
   const tagsBlock = selfHosted.jobs.docker.steps
     .find((s) => String(s.uses ?? '').startsWith('docker/metadata-action')).with.tags;
-  assert.match(tagsBlock, /type=raw,value=\$\{\{ env\.FORK_TAG \}\},enable=\$\{\{ github\.ref == 'refs\/heads\/dev' && github\.repository != 'koala73\/worldmonitor' \}\}/,
-    'fork pin tag v<version>-<sha> only on dev builds');
-  assert.match(tagsBlock, /type=raw,value=latest,enable=\$\{\{ github\.ref == 'refs\/heads\/dev' && github\.repository != 'koala73\/worldmonitor' \}\}/,
-    'fork latest tag only on dev builds');
+  assert.match(tagsBlock, /type=raw,value=\$\{\{ github\.ref_name \}\},enable=\$\{\{ github\.repository != 'koala73\/worldmonitor' && github\.ref_type == 'tag' && startsWith\(github\.ref_name, 'v'\) && contains\(github\.ref_name, '-fix\.'\) \}\}/,
+    'fork deployable tag v<version>-fix.<N> only on fork tag refs');
+  assert.doesNotMatch(tagsBlock, /value=dev/, 'no dev floating tag anymore');
+  assert.doesNotMatch(tagsBlock, /env\.FORK_TAG/, 'no v<version>-<short-sha> tag anymore');
   assert.doesNotMatch(tagsBlock, /refs\/heads\/main/, 'no tag rule may key on main anymore');
 });
 
-test('fork tag formula stays v<upstream package.json version>-<short sha>', () => {
-  const step = selfHosted.jobs.docker.steps.find((s) => s.name === 'Compute the fork release tag');
-  assert.ok(step, 'fork tag step missing');
-  assert.match(step.run, /FORK_TAG=v\$\{VERSION\}-\$\{SHORT_SHA\}/);
+test('fork release tag guard accepts only v<upstream package.json version>-fix.<N>', () => {
+  const step = selfHosted.jobs.docker.steps.find((s) => s.name === 'Require the fork release tag to be v<version>-fix.<N>');
+  assert.ok(step, 'fork release tag guard missing');
   assert.match(step.run, /grep -m1 '"version"' package\.json/, 'version must come from upstream package.json');
+  assert.match(step.run, /case "\$TAG" in/, 'the guard must case-match the tag ref');
+  assert.match(step.run, /"v\$\{VERSION\}-fix\."\[0-9\]\*\)/, 'the guard must accept v<version>-fix.<N>');
+  assert.match(step.run, /exit 1/, 'the guard must reject any other tag ref');
 });
 
 test('frontend-only image build is disabled on the fork', () => {

@@ -3350,7 +3350,7 @@ describe('docker-publish conditions', () => {
     assert.equal(publishing?.with?.tags, '${{ steps.meta.outputs.tags }}');
   });
 
-  it('publishes a fork to its own namespace and double-tags each dev build v<version>-<sha> + latest', () => {
+  it('publishes a fork to its own namespace and its single v<version>-fix.<N> deployable tag', () => {
     const selfHosted = YAML.parse(read(resolve(workflowsDir, 'docker-publish-self-hosted.yml')));
     const job = Object.values(selfHosted.jobs).find((candidate: any) =>
       candidate.strategy?.matrix?.include?.some((leg: { dockerfile?: string }) => leg.dockerfile === 'Dockerfile'),
@@ -3360,9 +3360,9 @@ describe('docker-publish conditions', () => {
     assert.ok(meta, 'docker-publish-self-hosted.yml must keep the metadata-action step id `meta`');
     assert.equal(meta?.with?.images, 'ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}');
 
-    const compute = job.steps.find((step) => step.name === 'Compute the fork release tag');
-    assert.ok(compute, 'docker-publish-self-hosted.yml must compute the fork release tag');
-    assert.equal(compute.if, "github.repository != 'koala73/worldmonitor'");
+    const guard = job.steps.find((step) => step.name === 'Require the fork release tag to be v<version>-fix.<N>');
+    assert.ok(guard, 'docker-publish-self-hosted.yml must validate the fork release tag');
+    assert.equal(guard.if, "github.repository != 'koala73/worldmonitor' && github.ref_type == 'tag'");
 
     const enables = new Map<string, string>();
     for (const line of String(meta?.with?.tags).split('\n')) {
@@ -3372,20 +3372,68 @@ describe('docker-publish conditions', () => {
       enables.set(trimmed, enable ? enable[1] : 'true');
     }
 
-    const forkTag = [...enables.entries()].find(([key]) => key.startsWith('type=raw,value=${{ env.FORK_TAG }}'));
-    assert.ok(forkTag, 'the fork tag entry must name env.FORK_TAG');
-    const forkLatest = [...enables.entries()].find(
-      ([key]) => key === 'type=raw,value=latest,enable=${{ github.ref == \'refs/heads/dev\' && github.repository != \'koala73/worldmonitor\' }}',
+    const forkTag = [...enables.entries()].find(([key]) => key.startsWith('type=raw,value=${{ github.ref_name }}'));
+    assert.ok(forkTag, 'the fork deployable tag entry must name github.ref_name');
+    assert.equal(
+      forkTag[1].trim(),
+      "github.repository != 'koala73/worldmonitor' && github.ref_type == 'tag' && startsWith(github.ref_name, 'v') && contains(github.ref_name, '-fix.')",
+      'the fork deployable tag must be gated to fork tag refs named v*-fix.*',
     );
-    assert.ok(forkLatest, 'the fork must move latest on its dev pushes');
 
-    for (const [repository, expected] of [
-      ['dolfly/worldmonitor', true],
-      ['koala73/worldmonitor', false],
+    // The fork no longer floats `dev` or `latest`, and the v<version>-<sha>
+    // alias is gone. `sha-<commit>` stays as the per-commit build marker for
+    // both fork and upstream.
+    assert.ok(![...enables.keys()].some((key) => key.includes('value=dev')), 'no dev floating tag');
+    assert.ok(
+      ![...enables.keys()].some((key) => key.startsWith('type=raw,value=${{ env.FORK_TAG }}')),
+      'no v<version>-<short-sha> tag',
+    );
+    assert.equal([...enables.keys()].filter((key) => key.includes('value=latest')).length, 1, 'exactly one latest rule remains, upstream-only');
+    assert.equal(enables.get('type=sha,prefix=sha-'), 'true', 'sha-<commit> stays unconditional');
+
+    for (const [repository, refType, refName, expected] of [
+      ['dolfly/worldmonitor', 'tag', 'v2.11.11-fix.1', true],
+      ['dolfly/worldmonitor', 'tag', 'v2.11.11-fix.2', true],
+      ['dolfly/worldmonitor', 'branch', 'dev', false],
+      ['dolfly/worldmonitor', 'tag', 'v2.11.11', false],
+      ['koala73/worldmonitor', 'tag', 'v2.11.11-fix.1', false],
+    ] as [string, string, string, boolean][]) {
+      const context = {
+        github: {
+          repository,
+          ref_type: refType,
+          ref_name: refName,
+          ref: refType === 'tag' ? `refs/tags/${refName}` : `refs/heads/${refName}`,
+        },
+      };
+      assert.equal(evaluateExpression(forkTag[1], context), expected, `fork deployable tag on ${repository}/${refType}/${refName}`);
+    }
+  });
+
+  it('rejects a fork tag ref whose version or shape is not v<package.json version>-fix.<N>', () => {
+    const selfHosted = YAML.parse(read(resolve(workflowsDir, 'docker-publish-self-hosted.yml')));
+    const job = Object.values(selfHosted.jobs).find((candidate: any) =>
+      candidate.strategy?.matrix?.include?.some((leg: { dockerfile?: string }) => leg.dockerfile === 'Dockerfile'),
+    ) as { steps: Array<{ name?: string; run?: string }> };
+    const guard = job.steps.find((step) => step.name === 'Require the fork release tag to be v<version>-fix.<N>');
+    assert.ok(guard?.run, 'the guard step must run');
+
+    const version = (JSON.parse(read(resolve(root, 'package.json'))) as { version: string }).version;
+    for (const [tag, ok] of [
+      [`v${version}-fix.1`, true],
+      [`v${version}-fix.10`, true],
+      [`v${version}`, false],
+      ['v0.0.0-fix.1', false],
+      [`v${version}-fork.1`, false],
+      [`v${version}-fix.x`, false],
     ] as [string, boolean][]) {
-      const context = { github: { ref: 'refs/heads/dev', repository } };
-      assert.equal(evaluateExpression(forkTag[1], context), expected, `FORK_TAG on ${repository}`);
-      assert.equal(evaluateExpression(forkLatest[1], context), expected, `fork latest on ${repository}`);
+      let exit = 0;
+      try {
+        execFileSync('bash', ['-c', guard.run!], { cwd: root, env: { ...process.env, GITHUB_REF_NAME: tag } });
+      } catch (error: any) {
+        exit = error.status ?? 1;
+      }
+      assert.equal(exit === 0, ok, `the guard must ${ok ? 'accept' : 'reject'} ${tag}`);
     }
   });
 

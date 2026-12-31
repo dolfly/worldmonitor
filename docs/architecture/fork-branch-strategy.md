@@ -1,6 +1,6 @@
 # Fork branch strategy — main tracks upstream, dev carries fork changes
 
-**Last verified**: 2026-12-20 (DO-679). Branch model, CI triggers, and the image tag scheme below are the fork's (dolfly/worldmonitor) own convention; upstream koala73/worldmonitor keeps its own `main`-only model.
+**Last verified**: 2026-12-31 (DO-855). Branch model, CI triggers, and the image tag scheme below are the fork's (dolfly/worldmonitor) own convention; upstream koala73/worldmonitor keeps its own `main`-only model.
 
 This document records the branch synchronization strategy the fork adopted because its `main` had diverged from upstream: upstream advanced while the fork kept merging its own self-host changes into `main`. One branch cannot both mirror upstream and carry fork-only work, so the two concerns are split.
 
@@ -24,27 +24,31 @@ The fork publishes its own self-hosted Docker images (`ghcr.io/dolfly/worldmonit
 
 ## CI triggers
 
-- `docker-publish-self-hosted.yml` builds the fork's four self-hosted images from `dev` (push, schedule, dispatch) and tags them `v<upstream-version>-<short-sha>` + `latest` on every `dev` build, plus `dev` (floating) and `sha-<commit>`.
+- `docker-publish-self-hosted.yml` builds the fork's four self-hosted images from `dev` (push, schedule, dispatch) and publishes `sha-<commit>` on every build as a per-commit marker. The only deployable tag is `v<upstream-version>-fix.<N>`, cut by pushing a `v*-fix.*` tag (N increments per fork release).
 - `docker-publish.yml` (the frontend-only `ghcr.io/<owner>/worldmonitor` image pointed at the hosted API) is upstream's deliverable; the fork stops building it. Its `docker` job is gated to `github.repository == 'koala73/worldmonitor'`.
 
 ## Image tag scheme (fork)
 
-Each `dev` build of the self-hosted stack is double-tagged:
+The fork has exactly one deployable tag form, `v<upstream package.json version>-fix.<N>` (N increments per fork release, first release `v2.11.11-fix.1`). A fork release is cut by tagging the `dev` commit and pushing the tag:
 
-- `v<upstream package.json version>-<7-char sha>` — pin a build.
-- `latest` — follow the newest fork build.
+```bash
+git tag v2.11.11-fix.1
+git push origin v2.11.11-fix.1
+```
 
-The fork's `docker-compose.yml` keeps the upstream image namespace (`ghcr.io/koala73/*`) and the `WM_IMAGE_TAG:-main` default so the repo stays a faithful upstream mirror for self-hosters. Fork deployments override the image namespace to `ghcr.io/dolfly/*` and pin `WM_IMAGE_TAG` (the CT131 deployment does this in the private `dolfly/netconfig` repo).
+The `v*-fix.*` tag push triggers `docker-publish-self-hosted.yml`, which validates the tag against `package.json` and publishes the images under the tag's own name. `sha-<commit>` is also published on every build as a per-commit marker (build evidence), never as a deployable tag. `latest`, `dev`, and the old `v<version>-<short-sha>` alias are no longer deployable tags.
+
+The fork's `docker-compose.yml` keeps the upstream image namespace (`ghcr.io/koala73/*`) and the `WM_IMAGE_TAG:-main` default so the repo stays a faithful upstream mirror for self-hosters. Fork deployments override the image namespace to `ghcr.io/dolfly/*` and pin `WM_IMAGE_TAG` to the `-fix.<N>` tag (the CT131 deployment does this in the private `dolfly/netconfig` repo).
 
 ## Version identification (three elements)
 
 A fork deployment version is fully identified by three elements, never by the `v` segment alone (the `v` segment is upstream's `package.json` version, not an upstream release baseline):
 
-1. **Image tag** — `v<upstream-version>-<short-sha>` (and `latest`).
+1. **Image tag** — `v<upstream-version>-fix.<N>`.
 2. **Fork merge commit** — the `dev` commit (or PR merge commit on `dev`) the image was built from.
 3. **Upstream baseline commit** — `git merge-base koala73/main dolfly/dev` (the upstream `main` commit `dev` was based on).
 
-Example: `v2.11.11-635f5f9` = fork `dev` at `635f5f9` = upstream `main@1833f3de` + fork changes — not upstream `2.11.11` release.
+Example: `v2.11.11-fix.1` = fork `dev` at the tagged commit = upstream `main@<merge-base>` + fork changes — not upstream `2.11.11` release.
 
 ## Migration record (DO-679)
 

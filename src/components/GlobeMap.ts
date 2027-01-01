@@ -81,6 +81,15 @@ import { fireDetectionPopupData } from './map-popup-fire';
 import type { GetChokepointStatusResponse } from '@/services/supply-chain';
 import type { MapContainerState, MapView, TimeRange } from './MapContainer';
 import type { CountryClickPayload } from './DeckGLMap';
+import {
+  createCountryClickGestureTracker,
+  finishCountryClickGesture,
+  markCountryClickDrag,
+  shouldSuppressCountryClick,
+  startCountryClickGesture,
+  updateCountryClickGestureDrag,
+  type CountryClickGestureTracker,
+} from './map-interaction-guard';
 import { groupWeatherAlertsByPoint, type WeatherAlert } from '@/services/weather';
 import { type IranEvent, getIranEventHexColor } from '@/services/conflict';
 import type { CrossBorderData, CrossBorderPoint, DisplacementFlow } from '@/services/displacement';
@@ -776,6 +785,9 @@ export class GlobeMap {
   private viewportAutoRotateBeforeMove: boolean | null = null;
   private viewportMovementGeneration = 0;
   private zoomCap: number | null = null;
+  private onCountryClickCb?: (c: CountryClickPayload) => void;
+  private readonly countryClickGesture: CountryClickGestureTracker = createCountryClickGestureTracker();
+  private removeCountryClick: (() => void) | null = null;
   private onMapContextMenuCb?: (payload: { lat: number; lon: number; screenX: number; screenY: number }) => void;
   private removeLongPress: (() => void) | null = null;
   private readonly handleContextMenu = (e: MouseEvent): void => {
@@ -790,6 +802,49 @@ export class GlobeMap {
     if (!coords) return;
     this.onMapContextMenuCb({ lat: coords.lat, lon: coords.lng, screenX: e.clientX, screenY: e.clientY });
   };
+
+  private installCountryClick(canvas: HTMLCanvasElement): void {
+    this.removeCountryClick?.();
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (e.isPrimary === false) {
+        markCountryClickDrag(this.countryClickGesture);
+        return;
+      }
+      startCountryClickGesture(this.countryClickGesture, { x: e.clientX, y: e.clientY });
+    };
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.isPrimary === false) return;
+      updateCountryClickGestureDrag(this.countryClickGesture, { x: e.clientX, y: e.clientY });
+    };
+    const onPointerEnd = (e: PointerEvent) => {
+      if (e.isPrimary === false) return;
+      finishCountryClickGesture(this.countryClickGesture);
+    };
+    const onClick = (e: MouseEvent) => {
+      if (e.button !== 0) return;
+      if (shouldSuppressCountryClick(this.countryClickGesture)) return;
+      if (!this.onCountryClickCb || !this.globe || this.destroyed) return;
+      const rect = this.container.getBoundingClientRect();
+      const coords = this.globe.toGlobeCoords(e.clientX - rect.left, e.clientY - rect.top);
+      if (!coords) return;
+      const hit = getCountryAtCoordinates(coords.lat, coords.lng);
+      if (!hit) return;
+      this.onCountryClickCb({ lat: coords.lat, lon: coords.lng, code: hit.code, name: hit.name });
+    };
+    canvas.addEventListener('pointerdown', onPointerDown);
+    canvas.addEventListener('pointermove', onPointerMove);
+    canvas.addEventListener('pointerup', onPointerEnd);
+    canvas.addEventListener('pointercancel', onPointerEnd);
+    canvas.addEventListener('click', onClick);
+    this.removeCountryClick = () => {
+      canvas.removeEventListener('pointerdown', onPointerDown);
+      canvas.removeEventListener('pointermove', onPointerMove);
+      canvas.removeEventListener('pointerup', onPointerEnd);
+      canvas.removeEventListener('pointercancel', onPointerEnd);
+      canvas.removeEventListener('click', onClick);
+    };
+  }
 
   /** Right-click, or a long press on a phone, opens the point lookup. */
   private installContextMenu(): void {
@@ -992,6 +1047,7 @@ export class GlobeMap {
         if (now - lastMoveWake > 500) { lastMoveWake = now; wakeOnInteraction(); }
       }, { passive: true });
       canvas.addEventListener('pointerup', scheduleResumeAutoRotate);
+      this.installCountryClick(canvas);
       canvas.addEventListener('webglcontextlost', (e) => {
         e.preventDefault();
         this.webglLost = true;
@@ -1605,6 +1661,7 @@ export class GlobeMap {
         if (event.buttons === 0) { cleanup(); return; }
         if (Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) < 4) return;
         dragged = true;
+        markCountryClickDrag(this.countryClickGesture);
         cleanup();
         // OrbitControls captures the real pointer, then receives subsequent
         // native moves/up, including when the pointer leaves the marker.
@@ -2184,7 +2241,7 @@ export class GlobeMap {
           pinBtn.style.cssText = 'display:block;margin-top:4px;';
           wrapper.appendChild(pinBtn);
         });
-      });
+      }).catch(() => { previewDiv.textContent = t('components.deckgl.webcam.previewUnavailable'); });
     } else if (d._kind === 'webcam-cluster') {
       const wrapper = el.firstElementChild!;
       const header = document.createElement('span');
@@ -2193,6 +2250,7 @@ export class GlobeMap {
       wrapper.appendChild(header);
       const loadingSpan = document.createElement('span');
       loadingSpan.style.cssText = 'display:block;opacity:.5;font-size:calc(10px * var(--wm-panel-effective-scale, 1));';
+      loadingSpan.dataset.webcamListStatus = '';
       loadingSpan.textContent = t('components.deckgl.webcam.loadingList');
       wrapper.appendChild(loadingSpan);
     }
@@ -2303,6 +2361,9 @@ export class GlobeMap {
           wrapper.appendChild(listDiv);
           tooltipEl.replaceChildren(wrapper);
         });
+      }).catch(() => {
+        const status = tooltipEl.querySelector('[data-webcam-list-status]');
+        if (status) status.textContent = t('components.deckgl.webcam.listFailed');
       });
     }
   }
@@ -4007,8 +4068,8 @@ export class GlobeMap {
     this.onHotspotClickCb = cb;
   }
 
-  public setOnCountryClick(_cb: (c: CountryClickPayload) => void): void {
-    // Globe country click not yet implemented — no-op
+  public setOnCountryClick(cb: (c: CountryClickPayload) => void): void {
+    this.onCountryClickCb = cb;
   }
 
   public setOnMapContextMenu(cb: (payload: { lat: number; lon: number; screenX: number; screenY: number }) => void): void {
@@ -4613,6 +4674,7 @@ export class GlobeMap {
   private async rebuildSatBeams(positions: SatellitePosition[]): Promise<void> {
     if (!this.globe || this.destroyed) return;
     const THREE = await import('three');
+    if (!this.globe || this.destroyed) return;
     const scene = this.globe.scene();
 
     if (this.satBeamGroup) {
@@ -4743,7 +4805,9 @@ export class GlobeMap {
         country: s.country,
       }));
 
-    this.rebuildSatBeams(positions);
+    void this.rebuildSatBeams(positions)?.catch((err) => {
+      console.warn('[GlobeMap] rebuildSatBeams failed', err);
+    });
     this.flushMarkers();
     this.flushPaths();
     this.refreshSatelliteCard();
@@ -4986,6 +5050,8 @@ export class GlobeMap {
     this.container.removeEventListener('contextmenu', this.handleContextMenu);
     this.removeLongPress?.();
     this.removeLongPress = null;
+    this.removeCountryClick?.();
+    this.removeCountryClick = null;
     this.unsubscribeGlobeQuality?.();
     this.unsubscribeGlobeQuality = null;
     this.unsubscribeGlobeTexture?.();

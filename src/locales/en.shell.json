@@ -225,6 +225,8 @@
     "dismiss": "Dismiss",
     "loading": "Loading...",
     "error": "Error",
+    "openFailed": "Couldn't open this. Check your connection and try again.",
+    "openFailedOther": "Couldn't open this.",
     "noData": "No data available",
     "noDataAvailable": "No data available",
     "retrying": "Retrying...",
@@ -548,7 +550,10 @@
       "hideMap": "Hide Map",
       "showMap": "Show Map",
       "clearTrails": "Clear trails",
-      "locate": "Show my location"
+      "locate": "Show my location",
+      "aisNotice": "Ship positions may be incomplete or delayed. Not for navigation, safety or compliance.",
+      "aisNoCoverage": "No AIS coverage: {{names}}",
+      "aisCredits": "Ship data:"
     },
     "panel": {
       "addPanel": "Add Panel",
@@ -577,7 +582,8 @@
       "exportSettings": "Export Settings",
       "importSettings": "Import Settings",
       "importSuccess": "Imported {{count}} settings",
-      "importFailed": "Failed to import settings"
+      "importFailed": "Failed to import settings",
+      "reloadNow": "Reload now"
     },
     "aiTokens": {
       "infoTooltip": "<strong>AI Tokens</strong> Prices and 24h/7d performance for AI and machine learning sector tokens — compute networks, decentralized AI infrastructure, and data protocols."
@@ -732,7 +738,8 @@
       "briefStoryDetails": "Story details ({{count}})",
       "briefFreshness": "Generated {{minutes}}m ago · newest source {{hours}}h old",
       "focalPoints": "FOCAL POINTS",
-      "newsSignals": "{{news}} news • {{signals}} signals",
+      "newsSignals_one": "{{news}} news • {{count}} signal",
+      "newsSignals_other": "{{news}} news • {{count}} signals",
       "signalTypesEvents": "{{types}} signal types • {{events}} events",
       "geographicConvergence": "GEOGRAPHIC CONVERGENCE",
       "multiSource": "Multi-source",
@@ -760,8 +767,10 @@
     "intelligenceFindings": {
       "title": "Intelligence Findings",
       "none": "No recent intelligence findings",
-      "reviewRecommended": "{{count}} intelligence findings - review recommended",
-      "count": "{{count}} intelligence finding"
+      "reviewRecommended_one": "{{count}} intelligence finding - review recommended",
+      "reviewRecommended_other": "{{count}} intelligence findings - review recommended",
+      "count_one": "{{count}} intelligence finding",
+      "count_other": "{{count}} intelligence findings"
     },
     "internetDisruptions": {
       "infoTooltip": "<strong>Internet Disruptions</strong> Real-time internet outages, DDoS attacks, and traffic anomalies from global network monitoring:<ul><li><strong>Outages</strong>: Cloudflare Radar outage reports by country, compared with IODA reachability measurements when IODA data is available</li><li><strong>DDoS</strong>: Volumetric attack reports by protocol and vector</li><li><strong>Anomalies</strong>: Unusual traffic patterns from Cloudflare Radar</li></ul>"
@@ -1008,6 +1017,7 @@
     }
   },
   "dashboardTabs": {
+    "newTabPanelsNotSaved": "Couldn't save. Allow site data for this site or free up browser storage, then try again.",
     "ariaLabel": "Dashboard tabs",
     "defaultName": "Main",
     "newTabName": "New Tab",

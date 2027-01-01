@@ -40,7 +40,7 @@ import {
   recordTerminalCheckoutRateLimit,
   recordTerminalCheckoutTimeout,
 } from "./checkoutRateLimitAlarm";
-import { welcomeExperiment, type WelcomeExperiment } from "../lib/welcomeExperiment";
+import { authExperiment, type AuthExperiment, welcomeExperiment, type WelcomeExperiment } from "../lib/welcomeExperiment";
 import { recordCreatedCheckoutSession } from "./checkoutSessionLog";
 
 // MCP paid-funnel campaign marker (#6716). Imported, never re-declared: a
@@ -49,7 +49,7 @@ import { recordCreatedCheckoutSession } from "./checkoutSessionLog";
 // docs/solutions/security-issues/mcp-quota-credential-class-vs-plan-family-scoping-bypass.md.
 // The Convex runtime imports from `shared/` elsewhere (convex/apiKeys.ts,
 // convex/companyMonitoring/*), so there is no module-boundary reason to fork it.
-import { normalizeAgentClientSource } from "../../shared/agent-client-source";
+import { normalizeAgentClientSource, normalizeMcpClientName } from "../../shared/agent-client-source";
 import { MCP_UPGRADE_WEB_ATTRIBUTION_SOURCE, normalizeCheckoutAttributionSource as normalizeAttributionSource } from "../../shared/mcp-attribution";
 import { acquisitionCheckoutMetadata } from "../../shared/acquisition-source";
 import { activePromoFor } from "../../shared/promo-campaign";
@@ -219,9 +219,11 @@ interface CheckoutArgs {
   attributionSource?: string;
   checkoutChannel?: "mcp";
   mcpClientSource?: string;
+  mcpClientName?: string;
   /** First-touch acquisition source from the browser; re-validated here. */
   acquisition?: unknown;
   welcomeExperiment?: WelcomeExperiment;
+  authExperiment?: AuthExperiment;
 }
 
 interface UserInfo {
@@ -507,8 +509,12 @@ async function _createCheckoutSession(
   }
   if (args.checkoutChannel === "mcp" && attributionSource === MCP_UPGRADE_WEB_ATTRIBUTION_SOURCE) {
     const source = normalizeAgentClientSource(args.mcpClientSource);
+    const clientName = normalizeMcpClientName(args.mcpClientName);
     if (source) {
       metadata.wm_mcp_client = source;
+      if (source === "other" && clientName) {
+        metadata.wm_mcp_client_name = clientName;
+      }
     } else {
       // Attribution is optional. A lookup failure must not prevent payment.
       const grant = await ctx.runQuery(internal.mcpProTokens.hasNonChatGptMcpGrant, {
@@ -517,6 +523,10 @@ async function _createCheckoutSession(
       }).catch(() => null);
       if (grant?.connectedClientSource) {
         metadata.wm_mcp_connected_client = grant.connectedClientSource;
+        const connectedName = normalizeMcpClientName(grant.connectedClientName);
+        if (grant.connectedClientSource === "other" && connectedName) {
+          metadata.wm_mcp_connected_client_name = connectedName;
+        }
       }
     }
   }
@@ -625,10 +635,10 @@ async function _createCheckoutSession(
       return result;
     }
     const { session_id: sessionId, ...session } = result;
-    let assignment = anonymousClaimToken || args.checkoutChannel ? undefined : args.welcomeExperiment;
-    if (assignment && Date.now() >= attributionDeadline) {
+    const eligible = !anonymousClaimToken && !args.checkoutChannel;
+    const inBudget = Date.now() < attributionDeadline;
+    if (eligible && (args.welcomeExperiment || args.authExperiment) && !inBudget) {
       console.warn("[checkout-session-log] attribution skipped: checkout budget elapsed");
-      assignment = undefined;
     }
     await recordCreatedCheckoutSession(ctx, {
       userId: user.userId,
@@ -637,7 +647,8 @@ async function _createCheckoutSession(
       ...(args.checkoutChannel ? { checkoutChannel: args.checkoutChannel } : {}),
       ...(attributionSource ? { attributionSource } : {}),
       anonymous: anonymousClaimToken !== null,
-      welcomeExperiment: assignment,
+      welcomeExperiment: eligible && inBudget ? args.welcomeExperiment : undefined,
+      authExperiment: eligible && inBudget ? args.authExperiment : undefined,
     });
     return anonymousClaimToken
       ? { ...session, anonymous_claim_token: anonymousClaimToken }
@@ -680,8 +691,10 @@ export const internalCreateCheckout = internalAction({
     /** Set only by the MCP edge relay; unlocks `offerChannel: "mcp"` plans. */
     checkoutChannel: v.optional(v.literal("mcp")),
     mcpClientSource: v.optional(v.string()),
+    mcpClientName: v.optional(v.string()),
     acquisition: v.optional(acquisitionValidator),
     welcomeExperiment: v.optional(welcomeExperiment),
+    authExperiment: v.optional(authExperiment),
     // "Start a new checkout anyway" — skips ONLY the pending-payment guard
     // (#4438). The subscription guard still applies.
     bypassPendingGuard: v.optional(v.boolean()),
@@ -740,8 +753,10 @@ export const internalCreateCheckout = internalAction({
         attributionSource: args.attributionSource,
         checkoutChannel: args.checkoutChannel,
         mcpClientSource: args.mcpClientSource,
+        mcpClientName: args.mcpClientName,
         acquisition: args.acquisition,
         welcomeExperiment: args.welcomeExperiment,
+        authExperiment: args.authExperiment,
       },
       {
         userId: args.userId,

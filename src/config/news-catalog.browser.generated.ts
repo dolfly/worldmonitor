@@ -159,11 +159,11 @@ export const BROWSER_NEWS_CATALOG: BrowserCatalog = {
         },
         {
           "name": "Vancouver Sun",
-          "url": "https://vancouversun.com/feed/"
+          "url": "https://news.google.com/rss/search?q=site%3Avancouversun.com%20when%3A1d&hl=en-CA&gl=CA&ceid=CA:en"
         },
         {
           "name": "Calgary Herald",
-          "url": "https://calgaryherald.com/feed/"
+          "url": "https://news.google.com/rss/search?q=site%3Acalgaryherald.com%20when%3A1d&hl=en-CA&gl=CA&ceid=CA:en"
         },
         {
           "name": "Winnipeg Free Press",
@@ -171,11 +171,11 @@ export const BROWSER_NEWS_CATALOG: BrowserCatalog = {
         },
         {
           "name": "Ottawa Citizen",
-          "url": "https://ottawacitizen.com/feed/"
+          "url": "https://news.google.com/rss/search?q=site%3Aottawacitizen.com%20when%3A1d&hl=en-CA&gl=CA&ceid=CA:en"
         },
         {
           "name": "Edmonton Journal",
-          "url": "https://edmontonjournal.com/feed/"
+          "url": "https://news.google.com/rss/search?q=site%3Aedmontonjournal.com%20when%3A1d&hl=en-CA&gl=CA&ceid=CA:en"
         },
         {
           "name": "Maclean's",
@@ -997,7 +997,7 @@ export const BROWSER_NEWS_CATALOG: BrowserCatalog = {
         },
         {
           "name": "Diena",
-          "url": "https://www.diena.lv/rss/",
+          "url": "https://news.google.com/rss/search?q=site%3Adiena.lv%20-intitle%3AArh%C4%ABvs%20when%3A7d&hl=lv&gl=LV&ceid=LV:lv",
           "lang": "lv",
           "fetchInAllLanguages": true
         },
@@ -1165,7 +1165,7 @@ export const BROWSER_NEWS_CATALOG: BrowserCatalog = {
         },
         {
           "name": "Le Soir",
-          "url": "https://lesoir.be/rss.xml",
+          "url": "https://news.google.com/rss/search?q=site%3Alesoir.be%20when%3A7d&hl=fr&gl=BE&ceid=BE:fr",
           "lang": "fr",
           "fetchInAllLanguages": true
         },
@@ -2168,7 +2168,7 @@ export const BROWSER_NEWS_CATALOG: BrowserCatalog = {
         },
         {
           "name": "RTD Djibouti",
-          "url": "https://rtd.dj/feed/",
+          "url": "https://news.google.com/rss/search?q=site%3Artd.dj%20(pr%C3%A9sident%20OR%20ministre%20OR%20nationale%20OR%20coop%C3%A9ration%20OR%20gouvernement%20OR%20r%C3%A9gion)%20-intitle%3AArchives%20-intitle%3AActualit%C3%A9s%20-intitle%3AProgrammes%20-intitle%3A%22en%20direct%22%20-intitle%3Aconfidentialit%C3%A9%20-intitle%3A%22Mentions%20l%C3%A9gales%22%20when%3A7d&hl=fr&gl=FR&ceid=FR:fr",
           "lang": "fr",
           "fetchInAllLanguages": true
         },
@@ -2340,7 +2340,7 @@ export const BROWSER_NEWS_CATALOG: BrowserCatalog = {
         },
         {
           "name": "VentureBeat AI",
-          "url": "https://venturebeat.com/category/ai/feed/"
+          "url": "https://news.google.com/rss/search?q=site%3Aventurebeat.com%20AI%20-intitle%3AEvent%20when%3A1d&hl=en-US&gl=US&ceid=US:en"
         },
         {
           "name": "The Verge AI",
@@ -2366,7 +2366,7 @@ export const BROWSER_NEWS_CATALOG: BrowserCatalog = {
         },
         {
           "name": "Yahoo Finance",
-          "url": "https://finance.yahoo.com/news/rssindex"
+          "url": "https://news.google.com/rss/search?q=site%3Afinance.yahoo.com%2Fmarkets%2Farticle%20when%3A1d&hl=en-US&gl=US&ceid=US:en"
         },
         {
           "name": "Financial Times",
@@ -2533,10 +2533,6 @@ export const BROWSER_NEWS_CATALOG: BrowserCatalog = {
           "url": "https://news.google.com/rss/search?q=site:fpri.org+when:7d&hl=en-US&gl=US&ceid=US:en"
         },
         {
-          "name": "Jamestown",
-          "url": "https://jamestown.org/feed/"
-        },
-        {
           "name": "ISW",
           "url": "https://news.google.com/rss/search?q=site%3Aunderstandingwar.org%20when%3A2d&hl=en-US&gl=US&ceid=US:en"
         }
@@ -2578,7 +2574,7 @@ export const BROWSER_NEWS_CATALOG: BrowserCatalog = {
         },
         {
           "name": "News24",
-          "url": "https://feeds.news24.com/articles/news24/TopStories/rss"
+          "url": "https://news.google.com/rss/search?q=site%3Awww.news24.com%20when%3A1d&hl=en-ZA&gl=ZA&ceid=ZA:en"
         },
         {
           "name": "BBC Africa",
@@ -2893,7 +2889,7 @@ export const BROWSER_NEWS_CATALOG: BrowserCatalog = {
         },
         {
           "name": "Citizen TV",
-          "url": "https://citizen.digital/feed.xml",
+          "url": "https://news.google.com/rss/search?q=site%3Acitizen.digital%20when%3A7d&hl=en-KE&gl=KE&ceid=KE:en",
           "lang": "en",
           "fetchInAllLanguages": true
         },
@@ -3583,7 +3579,7 @@ export const BROWSER_NEWS_CATALOG: BrowserCatalog = {
         },
         {
           "name": "The Citizen Tanzania",
-          "url": "https://www.thecitizen.co.tz/rss.xml",
+          "url": "https://www.thecitizen.co.tz/tanzania/rss.xml",
           "lang": "en",
           "fetchInAllLanguages": true
         },
@@ -3601,7 +3597,7 @@ export const BROWSER_NEWS_CATALOG: BrowserCatalog = {
         },
         {
           "name": "The Monitor Uganda",
-          "url": "https://www.monitor.co.ug/rss.xml",
+          "url": "https://www.monitor.co.ug/uganda/rss.xml",
           "lang": "en",
           "fetchInAllLanguages": true
         },
@@ -3790,7 +3786,7 @@ export const BROWSER_NEWS_CATALOG: BrowserCatalog = {
         },
         {
           "name": "Primicias",
-          "url": "https://www.primicias.ec/feed/",
+          "url": "https://www.primicias.ec/rss/home.xml",
           "lang": "es",
           "digestLang": "es"
         },
@@ -4226,7 +4222,7 @@ export const BROWSER_NEWS_CATALOG: BrowserCatalog = {
         },
         {
           "name": "La Prensa",
-          "url": "https://www.prensa.com/arc/outboundfeeds/rss/?outputType=xml",
+          "url": "https://news.google.com/rss/search?q=site%3Awww.prensa.com%20when%3A7d&hl=es-419&gl=PA&ceid=PA:es-419",
           "lang": "es",
           "fetchInAllLanguages": true
         },
@@ -5145,7 +5141,7 @@ export const BROWSER_NEWS_CATALOG: BrowserCatalog = {
         },
         {
           "name": "Japan Wire by Kyodo News",
-          "url": "https://english.kyodonews.net/list/feed/rss4kyodonews-fzone",
+          "url": "https://news.google.com/rss/search?q=site%3Aenglish.kyodonews.net%20(Kyodo%20OR%20TOKYO)%20-%22press%20release%22%20-PRNewswire%20-%22Media%20OutReach%22%20-%22JCN%20Newswire%22%20-%22Business%20Wire%22%20when%3A7d&hl=en-US&gl=US&ceid=US:en",
           "lang": "en",
           "fetchInAllLanguages": true
         },
@@ -5169,7 +5165,7 @@ export const BROWSER_NEWS_CATALOG: BrowserCatalog = {
         },
         {
           "name": "Korea Times",
-          "url": "https://feed.koreatimes.co.kr/k/allnews.xml",
+          "url": "https://news.google.com/rss/search?q=site%3Akoreatimes.co.kr%20when%3A7d&hl=en-US&gl=US&ceid=US:en",
           "lang": "en",
           "fetchInAllLanguages": true
         },
@@ -5601,7 +5597,7 @@ export const BROWSER_NEWS_CATALOG: BrowserCatalog = {
         },
         {
           "name": "Vietnam News",
-          "url": "https://vietnamnews.vn/rss/all-news.rss",
+          "url": "https://vietnamnews.vn/rss/politics-laws.rss",
           "lang": "en",
           "fetchInAllLanguages": true
         },
@@ -5709,7 +5705,7 @@ export const BROWSER_NEWS_CATALOG: BrowserCatalog = {
         },
         {
           "name": "VentureBeat AI",
-          "url": "https://venturebeat.com/category/ai/feed/"
+          "url": "https://news.google.com/rss/search?q=site%3Aventurebeat.com%20AI%20-intitle%3AEvent%20when%3A1d&hl=en-US&gl=US&ceid=US:en"
         },
         {
           "name": "The Verge AI",
@@ -5751,7 +5747,7 @@ export const BROWSER_NEWS_CATALOG: BrowserCatalog = {
         },
         {
           "name": "VentureBeat",
-          "url": "https://venturebeat.com/feed/"
+          "url": "https://news.google.com/rss/search?q=site%3Aventurebeat.com%20-intitle%3AEvent%20when%3A1d&hl=en-US&gl=US&ceid=US:en"
         },
         {
           "name": "Crunchbase News",
@@ -6185,7 +6181,7 @@ export const BROWSER_NEWS_CATALOG: BrowserCatalog = {
         },
         {
           "name": "Yahoo Finance",
-          "url": "https://finance.yahoo.com/rss/topstories"
+          "url": "https://news.google.com/rss/search?q=site%3Afinance.yahoo.com%2Fmarkets%2Farticle%20when%3A1d&hl=en-US&gl=US&ceid=US:en"
         },
         {
           "name": "Seeking Alpha Tech",
@@ -6363,7 +6359,7 @@ export const BROWSER_NEWS_CATALOG: BrowserCatalog = {
         },
         {
           "name": "Yahoo Finance",
-          "url": "https://finance.yahoo.com/rss/topstories"
+          "url": "https://news.google.com/rss/search?q=site%3Afinance.yahoo.com%2Fmarkets%2Farticle%20when%3A1d&hl=en-US&gl=US&ceid=US:en"
         },
         {
           "name": "Seeking Alpha",
@@ -6695,7 +6691,7 @@ export const BROWSER_NEWS_CATALOG: BrowserCatalog = {
         },
         {
           "name": "Positive.News",
-          "url": "https://www.positive.news/feed/"
+          "url": "https://news.google.com/rss/search?q=site%3Awww.positive.news%20when%3A7d&hl=en-GB&gl=GB&ceid=GB:en"
         },
         {
           "name": "Reasons to be Cheerful",
@@ -7057,7 +7053,7 @@ export const BROWSER_NEWS_CATALOG: BrowserCatalog = {
       "markets": [
         {
           "name": "Yahoo Finance Commodities",
-          "url": "https://finance.yahoo.com/rss/topstories"
+          "url": "https://news.google.com/rss/search?q=site%3Afinance.yahoo.com%20(intitle%3A%22oil%20prices%22%20OR%20intitle%3Acrude%20OR%20intitle%3A%22gold%20price%22%20OR%20intitle%3A%22gold%20prices%22%20OR%20intitle%3Acopper%20OR%20intitle%3Acommodities%20OR%20intitle%3AOPEC)%20-intitle%3Aquote%20-intitle%3Achart%20when%3A1d&hl=en-US&gl=US&ceid=US:en"
         },
         {
           "name": "CNBC Markets",
@@ -7083,7 +7079,7 @@ export const BROWSER_NEWS_CATALOG: BrowserCatalog = {
         },
         {
           "name": "Yahoo Finance",
-          "url": "https://finance.yahoo.com/news/rssindex"
+          "url": "https://news.google.com/rss/search?q=site%3Afinance.yahoo.com%2Fmarkets%2Farticle%20when%3A1d&hl=en-US&gl=US&ceid=US:en"
         },
         {
           "name": "Financial Times",
@@ -7136,8 +7132,8 @@ export const BROWSER_NEWS_CATALOG: BrowserCatalog = {
           "url": "https://www.rigzone.com/news/rss/rigzone_latest.aspx"
         },
         {
-          "name": "EIA Press Room",
-          "url": "https://www.eia.gov/rss/press_room.xml"
+          "name": "EIA Reports",
+          "url": "https://www.eia.gov/rss/todayinenergy.xml"
         },
         {
           "name": "OPEC & Crude",

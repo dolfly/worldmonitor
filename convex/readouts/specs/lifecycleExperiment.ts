@@ -2,7 +2,7 @@ import { internal } from "../../_generated/api";
 import { LIFECYCLE_STAGES, type LifecycleStage } from "../../lifecycle/copy";
 import { isLifecycleSendingEnabled } from "../../lifecycle/enrollment";
 import {
-  type CohortMetrics,
+  type FirstDayMetrics,
   computeReturnLift,
   LIFECYCLE_SIGNUP_WINDOWS,
   type LifecycleExperimentReadout,
@@ -62,12 +62,37 @@ function returnReadText(label: string, lift: ReturnLiftStats): string {
   return `${label}: ${fmtSignedPp(lift.diffPp)}, p=${fmtPValue(lift.pValue)}.`;
 }
 
+function firstDayRows(t: FirstDayMetrics, h: FirstDayMetrics): string[][] {
+  const row = (label: string, cell: (m: FirstDayMetrics) => string) =>
+    [label, ...[t, h].map(m => m.mature ? cell(m) : "pending")];
+  const rate = (n: number, m: FirstDayMetrics) => `${n}/${m.mature} (${(100 * n / m.mature).toFixed(2)}%)`;
+  const receipts = (totals: Record<string, number>, mature: number) =>
+    Object.entries(totals).sort().map(([currency, minor]) =>
+      `${currency} ${(minor / 100 / mature).toFixed(3)}`).join(" + ") || "0";
+  return [
+    ["Excluded from 24h · signup time unknown", ...[t, h].map(m => m.signupUnknown.toLocaleString("en-US"))],
+    row("Included · enrolled at least 24h after signup", m => rate(m.enrolledAfterDayOne, m)),
+    row("24h checkout initiated · server", m => rate(m.initiated, m)),
+    row("24h hosted checkout", m => m.checkoutExpired ? "history expired" : rate(m.checkout, m)),
+    row("  ↳ D0 recorded before checkout", m => m.checkoutExpired ? "history expired" : ratioCell(m.shownBeforeCheckout, m.checkout)),
+    row("24h payment attempted", m => rate(m.attempted, m)),
+    row("24h first paid · all plans", m => m.timingUnknown ? "timing incomplete" : rate(m.paid, m)),
+    row("24h first paid · monthly Pro", m => m.timingUnknown || m.planUnknown ? "incomplete" : rate(m.monthly, m)),
+    row("24h all-plan receipts / signup", m =>
+      m.timingUnknown || m.allPlansAmountUnknown ? "incomplete" : receipts(m.allPlansMinor, m.mature)),
+    row("24h monthly Pro receipts / signup", m =>
+      m.timingUnknown || m.planUnknown || m.amountUnknown ? "incomplete" : receipts(m.monthlyMinor, m.mature)),
+  ];
+}
+
 /** One treatment-vs-holdout table per sign-up window that has accounts. */
-function signupWindowSlots(treatment: CohortMetrics, holdout: CohortMetrics): DetailSlot[] {
+function signupWindowSlots({ treatment, holdout, firstDayUnavailable }: LifecycleExperimentReadout): DetailSlot[] {
   return LIFECYCLE_SIGNUP_WINDOWS.flatMap((window, idx): DetailSlot[] => {
     const t = treatment.signupWindows[idx]!;
     const h = holdout.signupWindows[idx]!;
-    if (t.enrolled + h.enrolled === 0) return [];
+    const td = treatment.firstDay[idx]!;
+    const hd = holdout.firstDay[idx]!;
+    if (t.enrolled + h.enrolled === 0 && !td.mature && !hd.mature) return [];
     const next = LIFECYCLE_SIGNUP_WINDOWS[idx + 1];
     const signedUp = next
       ? `Signed up ${fmtUtcMinute(window.startsAt)} to ${fmtUtcMinute(next.startsAt)} UTC.`
@@ -88,6 +113,7 @@ function signupWindowSlots(treatment: CohortMetrics, holdout: CohortMetrics): De
         headers: ["Signed up in this window", "Treatment", "Holdout"],
         rows: [
           row("Enrolled", (m) => m.enrolled.toLocaleString("en-US")),
+          ...(firstDayUnavailable ? [] : firstDayRows(td, hd)),
           row("D0 shown", (m) => cohortCell(m.d0Shown, m.enrolled)),
           row("Followed country", (m) => cohortCell(m.followedCountry, m.enrolled)),
           row("Started trial", (m) => cohortCell(m.trialStarted, m.enrolled)),
@@ -315,7 +341,7 @@ export function evaluateLifecycleReadout(
     detailSlots.push({ kind: "alert_card", label: "Experiment caveats", severity: "amber", lines });
   }
 
-  const windowSlots = signupWindowSlots(treatment, holdout);
+  const windowSlots = signupWindowSlots(r);
   detailSlots.push({
     kind: "facts",
     title: "Return lift comparison",
@@ -336,6 +362,20 @@ export function evaluateLifecycleReadout(
         : undefined,
   });
 
+  if (windowSlots.length) {
+    detailSlots.push({
+      kind: "note",
+      title: "First 24 hours after signup",
+      lines: r.firstDayUnavailable ? ["First-day data unavailable. The lifecycle and holdout checks ran separately."] : [
+        "24h rates exclude accounts with Product analytics off and require a confirmed Clerk signup time and a full day of observation. Incomplete coverage can bias rates.",
+        "24h rows use Clerk signup time. Other rows use first contact or enrollment, so accounts can fall in different windows. Late enrollees count toward signup rates even though their first day preceded assignment.",
+        "Checkout initiated counts the first authenticated request the server admitted. Browser clicks that never reached admission are excluded. Hosted checkout counts a recorded session.",
+        "Each step counts an account once and independently. Missing signals can leave gaps between steps. Attempts include failed, pending, cancelled and successful charges.",
+        "D0 order uses the first hosted checkout and the recorded prompt time. These comparisons cannot establish the prompt’s effect.",
+        "Monthly Pro includes Business and MCP monthly. Receipts use the first successful charge per account, excluding tax, before fees, by settlement currency. Full reversals through this report reduce receipts to zero. Partial refunds or missing data can leave totals incomplete.",
+      ],
+    });
+  }
   detailSlots.push(...windowSlots);
   if (windowSlots.length > 1) {
     detailSlots.push({
@@ -499,6 +539,7 @@ export const lifecycleExperimentSpec: ReadoutSpecDefinition = {
   },
 
   async evaluate(ctx: SpecRunContext): Promise<SpecEvaluation> {
+    const startedAt = Date.now();
     if (!ctx.runQuery) {
       return evaluateLifecycleReadout(
         {
@@ -523,8 +564,9 @@ export const lifecycleExperimentSpec: ReadoutSpecDefinition = {
     )) as number;
     const result = await fetchLifecycleCohortMetrics({
       ctx: { runQuery: ctx.runQuery as LifecycleQueryRunner["runQuery"] },
+      alertedHoldoutLeakAt,
       now: ctx.now,
-      budgetMs: ctx.budgetMs,
+      budgetMs: ctx.budgetMs === undefined ? undefined : Math.max(0, ctx.budgetMs - (Date.now() - startedAt)),
     });
     return evaluateLifecycleReadout(result, {
       period: ctx.period,

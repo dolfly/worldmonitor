@@ -1945,11 +1945,12 @@ export const CACHE_TOOLS: ToolDef[] = [
       theater_posture: {
         type: ['object', 'null'],
         properties: {
+          aisAvailable: { type: 'boolean', description: 'False when AIS was down: vessel counts and levels then rest on the USNI fleet roster alone, so a drop is not a withdrawal.' },
           theaters: { type: 'array', description: 'One row per theater; empty when the snapshot lacks a redistributable provider.', items: { type: 'object', properties: {
             theater: { type: 'string', description: 'Theater id, e.g. "iran" or "taiwan".' },
             postureLevel: { type: 'string', description: 'normal, elevated or critical.' },
             activeFlights: { type: 'number', description: 'Military flights currently inside the theater bounds.' },
-            trackedVessels: { type: 'number', description: 'Military vessels inside the theater bounds; 0 when the producer has no vessel feed.' },
+            trackedVessels: { type: 'number', description: 'Military vessels inside the theater bounds, from AIS and the USNI fleet roster.' },
             activeOperations: { type: 'array', items: T_STR, description: 'Operation flags such as strike_capable, aerial_refueling, airborne_early_warning and naval_presence.' },
             assessedAt: { type: 'number', description: 'Assessment time, epoch milliseconds.' },
           } } },
@@ -2797,7 +2798,7 @@ export const CACHE_TOOLS: ToolDef[] = [
               destinationLocation: { type: 'object', properties: { latitude: T_NUM, longitude: T_NUM } },
             } } },
           } } },
-          attribution: { type: 'object', properties: { source: T_STR, sourceUrl: T_STR, notice: T_STR } },
+          attribution: { type: 'object', properties: { source: T_STR, sourceUrl: T_STR, locationSource: T_STR, locationSourceUrl: T_STR, notice: T_STR } },
         },
       },
       crossBorderMovements: {
@@ -2899,6 +2900,8 @@ export const CACHE_TOOLS: ToolDef[] = [
         projected = { ...projected, dtmRegions: { ...dtmRegions, attribution: {
           source: 'International Organization for Migration (IOM), Displacement Tracking Matrix (DTM)',
           sourceUrl: 'https://dtm.iom.int/',
+          locationSource: 'OCHA COD-AB, © OpenStreetMap contributors, U.S. Department of State, FieldMaps',
+          locationSourceUrl: 'https://fieldmaps.io/',
           notice: 'Latest survey round per operation. Operations in one country can overlap; do not add their totals.',
         } } };
       }
@@ -3451,7 +3454,7 @@ export const CACHE_TOOLS: ToolDef[] = [
     // projects only `seaBulletins` or `coastalBulletins`.
     _attribution: 'data.imd_cyclone_marine.{attribution: attribution, sourceName: sourceName, sourceUrl: sourceUrl}',
     description:
-      'Return India Meteorological Department sea-area and coastal marine bulletins from the public mausam.imd.gov.in pages: storm warnings, port signals, storm-surge and tidal warnings, wind, visibility and sea state per area with each bulletin\'s validity window. Flagged stale after 45 minutes; not merged into the global weather alerts. IMD cyclone track, wind-radii and cone products are API-only and disabled (GDACS covers North Indian Ocean cyclones in the natural-events data); port and fishermen warning PDFs are not parsed. coverageState reports bulletin coverage: ok is live, degraded means some pages failed and their last-good records were carried, unavailable means no page was readable; per-page status is under products.<id>.pages, and empty lists under degraded or unavailable coverage are not an all-clear. An oversized response trims lists from the end and reports each trimmed list in transportCoverage. Seeded-cache read: weight 1 on API plans, included in the signed-in free allowance.',
+      'Return India Meteorological Department sea-area and coastal marine bulletins from the public mausam.imd.gov.in pages: storm warnings, port signals, storm-surge and tidal warnings, wind, visibility and sea state per area with each bulletin\'s validity window. Flagged stale after 45 minutes; not merged into the global weather alerts. IMD cyclone track, wind-radii and cone products are API-only and disabled (GDACS covers North Indian Ocean cyclones in the natural-events data); port and fishermen warning PDFs are not parsed. coverageState reports bulletin coverage: ok is live, degraded means some pages failed and use saved records or other official IMD copies, unavailable means nothing was readable; per-page status is under products.<id>.pages, and empty lists under degraded or unavailable coverage are not an all-clear. An oversized response trims lists from the end and reports each trimmed list in transportCoverage. Seeded-cache read: weight 1 on API plans, included in the signed-in free allowance.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -3469,7 +3472,7 @@ export const CACHE_TOOLS: ToolDef[] = [
       imd_cyclone_marine: {
         type: ['object', 'null'],
         properties: {
-          coverageState: { type: 'string', enum: ['ok', 'disabled', 'degraded', 'unavailable'], description: 'ok is live; degraded carries last-good records for failed pages; unavailable means nothing was readable. Empty lists under degraded or unavailable are not an all-clear.' },
+          coverageState: { type: 'string', enum: ['ok', 'disabled', 'degraded', 'unavailable'], description: 'ok is live; degraded means some pages failed and use last-good records or another official IMD copy; unavailable means nothing was readable. Empty lists under degraded or unavailable are not an all-clear.' },
           skipReason: { type: ['string', 'null'], description: 'Failed product IDs or an error code when coverageState is not ok.' },
           generatedAt: { type: 'number', description: 'Seed time, epoch milliseconds.' },
           products: { type: 'object', description: 'Per-product health keyed by product ID.', additionalProperties: { type: 'object', properties: {

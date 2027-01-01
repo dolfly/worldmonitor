@@ -182,8 +182,8 @@
       "ccfiSource": "Šanghajská lodní burza",
       "comtradeSource": "UN Comtrade, vykazující země 156",
       "sourceUnavailable": "Zdroj nedostupný",
-      "policyUnavailable": "Official policy and enforcement events are currently unavailable.",
-      "policyPartial": "{{count}} official agencies are temporarily degraded.",
+      "policyUnavailable": "Nedostupné",
+      "policyPartial": "Omezený provoz: {{count}}",
       "status": {
         "loading": "Načítání",
         "available": "Dostupné",
@@ -692,7 +692,10 @@
       "searchAllIntel": "Hledat ve všech datech",
       "countryBrief": "Přehled země",
       "oilEnergy": "Ropa a energie",
-      "popularSearches": "Oblíbená hledání"
+      "popularSearches": "Oblíbená hledání",
+      "historyUnavailable": "Historie titulků není dostupná. Ostatní výsledky se stále zobrazují.",
+      "historyLimited": "Historie titulků zahrnuje pouze posledních {{hours}} hodin.",
+      "noPartialMatches": "V dostupných výsledcích nejsou žádné shody"
     },
     "signal": {
       "title": "ZPRAVODAJSKÉ ZJIŠTĚNÍ",
@@ -1000,7 +1003,8 @@
       "flowVsNormal": "~{{current}} mil. barelů/den ({{pct}}% z normálu {{baseline}} mil. barelů/den)",
       "coverageTransits": "tranzity {{date}}",
       "coverageFlow": "tok {{date}}",
-      "coverageStatus": "stav {{date}}"
+      "coverageStatus": "stav {{date}}",
+      "noAisCoverage": "Žádné pokrytí AIS"
     },
     "tradePolicy": {
       "tariffs": "Cla",
@@ -1709,7 +1713,10 @@
       "tonePositive": "Pozitivní",
       "overall": "Celkem: {{tone}}",
       "signalTypesEvents": "{{types}} typů signálů • {{events}} událostí",
-      "newsSignals": "{{news}} zpráv • {{signals}} signálů",
+      "newsSignals_one": "{{news}} zpráv • {{count}} signál",
+      "newsSignals_few": "{{news}} zpráv • {{count}} signály",
+      "newsSignals_many": "{{news}} zpráv • {{count}} signálů",
+      "newsSignals_other": "{{news}} zpráv • {{count}} signálů",
       "sources_few": "{{count}} zdroje",
       "sources_many": "{{count}} zdrojů",
       "provenanceTitle": "Původ pokrytí: počet příjatých příběhů a odlišných zdrojů, ze kterých byl tento přehled vybrán",
@@ -2010,8 +2017,14 @@
       "none": "Žádná nedávná zpravodajská zjištění",
       "monitoring": "MONITOROVÁNÍ",
       "scanning": "Hledání korelací a anomálií...",
-      "reviewRecommended": "{{count}} zpravodajských zjištění - doporučuje se revize",
-      "count": "{{count}} zpravodajské zjištění",
+      "reviewRecommended_one": "{{count}} zpravodajské zjištění - doporučuje se revize",
+      "reviewRecommended_few": "{{count}} zpravodajská zjištění - doporučuje se revize",
+      "reviewRecommended_many": "{{count}} zpravodajských zjištění - doporučuje se revize",
+      "reviewRecommended_other": "{{count}} zpravodajských zjištění - doporučuje se revize",
+      "count_one": "{{count}} zpravodajské zjištění",
+      "count_few": "{{count}} zpravodajská zjištění",
+      "count_many": "{{count}} zpravodajských zjištění",
+      "count_other": "{{count}} zpravodajských zjištění",
       "detected": "{{count}} DETEKOVÁNO",
       "critical": "{{count}} KRITICKÝCH",
       "highPriority": "{{count}} VYSOKÁ PRIORITA",
@@ -2237,7 +2250,10 @@
       "showMap": "Zobrazit mapu",
       "hideMap": "Skrýt mapu",
       "clearTrails": "Vymazat stopy",
-      "locate": "Zobrazit moji polohu"
+      "locate": "Zobrazit moji polohu",
+      "aisNotice": "Polohy plavidel mohou být neúplné nebo zpožděné. Není určeno pro navigaci, bezpečnost nebo compliance.",
+      "aisNoCoverage": "Žádné pokrytí AIS: {{names}}",
+      "aisCredits": "Data o plavidlech:"
     },
     "mapLocate": {
       "locating": "Zjišťování polohy…",
@@ -4787,6 +4803,8 @@
   "common": {
     "loading": "Načítání...",
     "error": "Chyba",
+    "openFailed": "Nepodařilo se to otevřít. Zkontrolujte připojení a zkuste to znovu.",
+    "openFailedOther": "Nepodařilo se to otevřít.",
     "noData": "Data nejsou k dispozici",
     "noDataAvailable": "Nejsou k dispozici žádná data",
     "retrying": "Opakuji pokus...",
@@ -4980,6 +4998,11 @@
       "tabbedComparison": "Tabelované porovnání konfliktních událostí podle regionu"
     }
   },
+  "telegramReconnect": {
+    "label": "Oznámení přes Telegram",
+    "message": "Oznámení v Telegramu jsou pozastavena. Potvrďte svůj chat v nastavení oznámení.",
+    "action": "Znovu připojit Telegram"
+  },
   "connectivity": {
     "offlineCached": "Offline — zobrazuji data z mezipaměti z {{freshness}}.",
     "offlineUnavailable": "Offline — živá data nejsou aktuálně dostupná.",
@@ -4995,8 +5018,8 @@
     "features": {
       "orefSirens1": "Výstrahy na rakety a střely v Izraeli v reálném čase",
       "orefSirens2": "Mapování zón sirén s klasifikací hrozby",
-      "xIntel1": "Curated public news accounts on X",
-      "xIntel2": "API-fresh posts with official permalinks",
+      "xIntel1": "Vybrané zpravodajské účty na X",
+      "xIntel2": "Čerstvé příspěvky a trvalé odkazy z API",
       "ukraineSirens1": "Varovné signály pro jednotlivé oblasti Ukrajiny v reálném čase",
       "ukraineSirens2": "Kyjevský zdroj s DST vědomím s ochrannými prvky proti zastarání a zamrznutí upstream"
     }
@@ -5058,7 +5081,7 @@
     "newTabOptionsHint": "Karty, které již máte, se nemění.",
     "useThisTabPanels": "Použít panely této karty",
     "useDefaultPanels": "Použít výchozí panely",
-    "newTabPanelsNotSaved": "Nepodařilo se uložit. Tento prohlížeč blokuje ukládání dat na webu.",
+    "newTabPanelsNotSaved": "Nepodařilo se uložit. Povolte data webu pro tento web nebo uvolněte úložiště prohlížeče a zkuste to znovu.",
     "team": "Tým",
     "teamDashboards": "Týmové dashboardy"
   },
@@ -5108,7 +5131,8 @@
     "resilienceMissing": "Odolnost není k dispozici",
     "noEvents": "Pro toto datum nebyly zaznamenány vybrané titulky. To nedokazuje, že se nic nestalo.",
     "unlock90": "Odemkněte 90 dní s Pro",
-    "unlock365": "Odemkněte 365 dní s tarifem API"
+    "unlock365": "Odemkněte 365 dní s tarifem API",
+    "snapshotNoteWithTime": "Denní snímek ({{time}} UTC) · živý index nestability výše se aktualizuje během dne."
   },
   "layerExplanation": {
     "labels": {
@@ -5546,7 +5570,7 @@
     "cancel": "Zrušit",
     "saved": "Tato karta je zaměřena na {{countries}}.",
     "cleared": "Zaměření vymazáno. Tato karta ukazuje celý svět.",
-    "notSaved": "Nelze uložit. Tento prohlížeč blokuje ukládání na webu.",
+    "notSaved": "Nepodařilo se uložit. Povolte data webu pro tento web nebo uvolněte úložiště prohlížeče a zkuste to znovu.",
     "plusNeighbours_one": "+ {{count}} sousední země",
     "plusNeighbours_few": "+ {{count}} sousední země",
     "plusNeighbours_many": "+ {{count}} sousedů",
@@ -6388,5 +6412,10 @@
       "loadFailed": "Načtení se nezdařilo",
       "saveFailed": "Nepodařilo se to uložit. Zkuste znovu."
     }
+  },
+  "emailReconnect": {
+    "label": "Emailová oznámení",
+    "message": "Emailová oznámení jsou pozastavena. Propojte svůj email účtu v nastavení oznámení.",
+    "action": "Znovu připojit email"
   }
 }

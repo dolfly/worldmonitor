@@ -36,6 +36,7 @@ const effectivePubDateMs = () => 0;
 const getCountryCentroid = () => null;
 const ME_STRIKE_BOUNDS = {};
 const preloadCountryGeometry = async () => {};
+const isCountryGeometryLoaded = () => true;
 const preloadMilitaryBases = async () => [];
 const preloadInfrastructureTables = async () => {};
 const getSignalAggregator = async () => ({ getCountryClusters: () => [], getRegionalConvergence: () => [] });
@@ -96,6 +97,7 @@ async function fixture(run, { initial = score(), realController = false } = {}) 
   CountryIntelManager.firstMentionPosition = () => Infinity;
   CountryIntelManager.isCountryMentioned = () => false;
   CountryIntelManager.getCountryHeadlineNames = country => [country];
+  CountryIntelManager.getCountryHeadlineContextTerms = () => [];
   state.makePanel = () => {
     const panel = harness.createPanel();
     for (const name of ['updateSignalDetails', 'updateMilitaryActivity', 'updateSignals', 'updateChinaCountrySummary', 'updateNews', 'updateInfrastructure', 'updateBrief', 'updateCountryFacts', 'updateEnergyProfile', 'updateMaritimeActivity', 'updateMarkets', 'updateHousingCycle', 'setSectionFailure', 'setSectionCoverage']) panel[name] = () => {};

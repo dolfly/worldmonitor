@@ -20,6 +20,7 @@ import { getStyleForProvider } from '@/config/basemap-styles';
 import Supercluster from 'supercluster';
 import type {
   MapLayers,
+  ConflictZone,
   Hotspot,
   NewsItem,
   NewsLocationMarker,
@@ -64,6 +65,7 @@ import type { ImageryScene } from '@/generated/server/worldmonitor/imagery/v1/se
 import type { TrafficAnomaly as ProtoTrafficAnomaly, DdosLocationHit } from '@/generated/client/worldmonitor/infrastructure/v1/service_client';
 import { ddosLayerShares, ddosMarkerLayer, isLayer7OnlyDdos, mergeDdosTargetLocations, type DdosMapLocation } from './ddos-map-locations';
 import type { CrossBorderData, CrossBorderPoint, DisplacementEventPoint, DisplacementEventsData, DisplacementFlow, InternalDisplacementData, InternalDisplacementRegion, InternalDisplacementRoute } from '@/services/displacement';
+import { DTM_REGION_POINTS_CREDIT } from '@/services/displacement/internal';
 import type { Earthquake } from '@/services/earthquakes';
 import type { ClimateAnomaly } from '@/services/climate';
 import type { RadiationObservation } from '@/services/radiation';
@@ -105,7 +107,9 @@ import { getCachedStorageFacilityRegistry } from '@/shared/storage-facility-regi
 import { getCachedFuelShortageRegistry } from '@/shared/fuel-shortage-registry-store';
 // getCountryCentroid is imported lower in the file alongside other
 // country-geometry helpers; don't re-import it here.
-import { tokenizeForMatch, matchKeyword, matchesAnyKeyword, findMatchingKeywords } from '@/utils/keyword-match';
+import { tokenizeForMatch } from '@/utils/keyword-match';
+import { hotspotKeywordCounter } from '../../shared/hotspot-news';
+import { matchConflictNews, matchRelatedNews } from '@/utils/related-news-match';
 import { getCurrentLanguageTag, getLocale, initI18n, t } from '@/services/i18n';
 import type { ReservoirLevel } from '@/services/climate';
 import { getCSSColor } from '@/utils/theme-colors';
@@ -6023,9 +6027,9 @@ export class DeckGLMap {
         return { html: `<div class="deckgl-tooltip"><strong>${obj.locationName ? text(obj.locationName) : country(obj.countryName)}</strong><br/>${numericLabel(obj.figure)} ${t('components.deckgl.tooltip.displaced')} · ${kind}<br/>${text(obj.eventName)}<br/>${text(obj.displacementDate)}<br/>${t('components.deckgl.tooltip.sourceIdmc')}</div>` };
       }
       case 'internal-displacement-regions-layer':
-        return { html: `<div class="deckgl-tooltip"><strong>${text(obj.name)}, ${country(obj.countryName)}</strong><br/>${numericLabel(obj.idps)} ${t('components.deckgl.tooltip.internallyDisplaced')}<br/>${text(obj.operation)} · ${text(obj.reportingDate)}<br/>${t('components.deckgl.tooltip.sourceIomDtm')}</div>` };
+        return { html: `<div class="deckgl-tooltip"><strong>${text(obj.name)}, ${country(obj.countryName)}</strong><br/>${numericLabel(obj.idps)} ${t('components.deckgl.tooltip.internallyDisplaced')}<br/>${text(obj.operation)} · ${text(obj.reportingDate)}<br/>${t('components.deckgl.tooltip.sourceIomDtm')} · ${DTM_REGION_POINTS_CREDIT}</div>` };
       case 'internal-displacement-routes-layer':
-        return { html: `<div class="deckgl-tooltip"><strong>${text(obj.originName)} → ${text(obj.destinationName)}</strong><br/>${numericLabel(obj.idps)} ${t('components.deckgl.tooltip.internallyDisplaced')}<br/>${text(obj.operation)} · ${text(obj.reportingDate)}<br/>${t('components.deckgl.tooltip.sourceIomDtm')}</div>` };
+        return { html: `<div class="deckgl-tooltip"><strong>${text(obj.originName)} → ${text(obj.destinationName)}</strong><br/>${numericLabel(obj.idps)} ${t('components.deckgl.tooltip.internallyDisplaced')}<br/>${text(obj.operation)} · ${text(obj.reportingDate)}<br/>${t('components.deckgl.tooltip.sourceIomDtm')} · ${DTM_REGION_POINTS_CREDIT}</div>` };
       case 'gps-jamming-layer':
         return { html: `<div class="deckgl-tooltip"><strong>${t('components.deckgl.tooltip.gpsJamming')}</strong><br/>${text(popupSeverityLabel(String(obj.level ?? ''), { upper: false }))} · ${t('popups.gpsJamming.navPerformance')}: ${numericLabel(obj.pct, 1)}%<br/>H3: ${text(obj.h3)}</div>` };
       case 'cable-advisories-layer': {
@@ -6482,9 +6486,14 @@ export class DeckGLMap {
       if (hex) this.toggleFlightTrail(hex);
     }
 
+    const relatedNews = popupType === 'conflict'
+      ? matchConflictNews(this.news, data as ConflictZone)
+      : undefined;
+
     this.popup.show({
       type: popupType,
       data: data,
+      relatedNews,
       x,
       y,
     });
@@ -6499,7 +6508,7 @@ export class DeckGLMap {
       if (icao24) this.popup.loadWingbitsLiveFlight(icao24);
     }
     if (popupType === 'conflict') {
-      this.popup.loadConflictHistory(data as import('@/types').ConflictZone);
+      this.popup.loadConflictHistory(data as ConflictZone);
     }
   }
 
@@ -6879,7 +6888,7 @@ export class DeckGLMap {
       return;
     }
     existing?.remove();
-    this.container.querySelector('.layer-help-popup')?.remove();
+    this.closeLayerHelp?.();
     this.container.querySelectorAll('.layer-explain-btn.active').forEach(btn => btn.classList.remove('active'));
 
     const def = getLayersForVariant((SITE_VARIANT || 'full') as MapVariant, 'deck').find(item => item.key === layer);
@@ -6905,11 +6914,11 @@ export class DeckGLMap {
 
   /** Show layer help popup explaining each layer */
   private showLayerHelp(): void {
-    const existing = this.container.querySelector('.layer-help-popup');
-    if (existing) {
-      existing.remove();
+    if (this.closeLayerHelp) {
+      this.closeLayerHelp();
       return;
     }
+    document.querySelector('.layer-help-popup')?.remove();
     this.container.querySelector('.layer-explanation-popup')?.remove();
     this.container.querySelectorAll('.layer-explain-btn.active').forEach(btn => btn.classList.remove('active'));
 
@@ -7054,7 +7063,30 @@ export class DeckGLMap {
         ? financeHelpContent
         : fullHelpContent, "legacy direct innerHTML migration"));
 
-    popup.querySelector('.layer-help-close')?.addEventListener('click', () => popup.remove());
+    let closeOutsideHandler: ((e: MouseEvent) => void) | null = null;
+    let outsideTimer: ReturnType<typeof setTimeout> | null = null;
+    const closeKeyHandler = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closePopup();
+    };
+    const closePopup = () => {
+      if (outsideTimer !== null) {
+        clearTimeout(outsideTimer);
+        outsideTimer = null;
+      }
+      popup.remove();
+      document.removeEventListener('keydown', closeKeyHandler);
+      if (closeOutsideHandler) {
+        document.removeEventListener('click', closeOutsideHandler);
+        closeOutsideHandler = null;
+      }
+      if (this.closeLayerHelp === closePopup) {
+        this.closeLayerHelp = null;
+      }
+    };
+    this.closeLayerHelp = closePopup;
+
+    popup.querySelector('.layer-help-close')?.addEventListener('click', closePopup);
+    document.addEventListener('keydown', closeKeyHandler);
 
     // Prevent scroll events from propagating to map
     const content = popup.querySelector('.layer-help-content');
@@ -7064,17 +7096,17 @@ export class DeckGLMap {
     }
 
     // Close on click outside
-    setTimeout(() => {
-      const closeHandler = (e: MouseEvent) => {
-        if (!popup.contains(e.target as Node)) {
-          popup.remove();
-          document.removeEventListener('click', closeHandler);
-        }
+    outsideTimer = setTimeout(() => {
+      outsideTimer = null;
+      if (!popup.isConnected) return;
+      closeOutsideHandler = (e: MouseEvent) => {
+        if (!popup.contains(e.target as Node)) closePopup();
       };
-      document.addEventListener('click', closeHandler);
+      document.addEventListener('click', closeOutsideHandler);
     }, 100);
 
-    this.container.appendChild(popup);
+    const host = window.matchMedia('(max-width: 768px)').matches ? document.body : this.container;
+    host.appendChild(popup);
   }
 
   private createLegend(): void {
@@ -8972,6 +9004,7 @@ export class DeckGLMap {
 
   public updateHotspotActivity(news: NewsItem[]): void {
     this.news = news; // Store for related news lookup
+    this.popup.fillConflictHeadlines(conflict => matchConflictNews(news, conflict));
 
     // Update hotspot "breaking" indicators based on recent news
     const breakingKeywords = new Set<string>();
@@ -8982,12 +9015,14 @@ export class DeckGLMap {
     // Count matches per hotspot for escalation tracking
     const matchCounts = new Map<string, number>();
 
+    const hotspotCounters = this.hotspots.map(spot => ({ id: spot.id, countKeywords: hotspotKeywordCounter(spot) }));
+
     recentNews.forEach(item => {
       const tokens = tokenizeForMatch(item.title);
-      this.hotspots.forEach(hotspot => {
-        if (matchesAnyKeyword(tokens, hotspot.keywords)) {
-          breakingKeywords.add(hotspot.id);
-          matchCounts.set(hotspot.id, (matchCounts.get(hotspot.id) || 0) + 1);
+      hotspotCounters.forEach(({ id, countKeywords }) => {
+        if (countKeywords(tokens) > 0) {
+          breakingKeywords.add(id);
+          matchCounts.set(id, (matchCounts.get(id) || 0) + 1);
         }
       });
     });
@@ -9006,34 +9041,7 @@ export class DeckGLMap {
 
   /** Get news items related to a hotspot by keyword matching */
   private getRelatedNews(hotspot: Hotspot): NewsItem[] {
-    const conflictTopics = ['gaza', 'ukraine', 'ukrainian', 'russia', 'russian', 'israel', 'israeli', 'iran', 'iranian', 'china', 'chinese', 'taiwan', 'taiwanese', 'korea', 'korean', 'syria', 'syrian'];
-
-    return this.news
-      .map((item) => {
-        const tokens = tokenizeForMatch(item.title);
-        const matchedKeywords = findMatchingKeywords(tokens, hotspot.keywords);
-
-        if (matchedKeywords.length === 0) return null;
-
-        const conflictMatches = conflictTopics.filter(t =>
-          matchKeyword(tokens, t) && !hotspot.keywords.some(k => k.toLowerCase().includes(t))
-        );
-
-        if (conflictMatches.length > 0) {
-          const strongLocalMatch = matchedKeywords.some(kw =>
-            kw.toLowerCase() === hotspot.name.toLowerCase() ||
-            hotspot.agencies?.some(a => matchKeyword(tokens, a))
-          );
-          if (!strongLocalMatch) return null;
-        }
-
-        const score = matchedKeywords.length;
-        return { item, score };
-      })
-      .filter((x): x is { item: NewsItem; score: number } => x !== null)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 5)
-      .map(x => x.item);
+    return matchRelatedNews(this.news, hotspot);
   }
 
   public updateMilitaryForEscalation(flights: MilitaryFlight[], vessels: MilitaryVessel[]): void {
@@ -9302,7 +9310,8 @@ export class DeckGLMap {
       // Don't pan - show popup at projected screen position or center
       const screenPos = this.projectToScreen(conflict.center[1], conflict.center[0]);
       const { x, y } = screenPos || this.getContainerCenter();
-      this.popup.show({ type: 'conflict', data: conflict, x, y });
+      const relatedNews = matchConflictNews(this.news, conflict);
+      this.popup.show({ type: 'conflict', data: conflict, relatedNews, x, y });
       this.popup.loadConflictHistory(conflict);
     }
   }
@@ -9898,7 +9907,10 @@ export class DeckGLMap {
     }
   }
 
+  private closeLayerHelp: (() => void) | null = null;
+
   public destroy(): void {
+    this.closeLayerHelp?.();
     this.controlDisclosureCleanups.forEach(cleanup => cleanup());
     this.controlDisclosureCleanups = [];
     this.destroyed = true;

@@ -505,18 +505,19 @@ describe('vercel.json source matching', () => {
   });
 });
 
-describe('open data under /data/v1', () => {
+// v1 is frozen at its last day; v2 publishes daily (#13158). Both stay served.
+for (const version of ['v1', 'v2']) describe(`open data under /data/${version}`, () => {
   it('revalidates versioned open data hourly instead of caching it as immutable', () => {
-    assert.equal(effectiveCacheControl('/data/v1/chokepoints/latest.json'), 'public, max-age=3600');
+    assert.equal(effectiveCacheControl(`/data/${version}/chokepoints/latest.json`), 'public, max-age=3600');
   });
 
   it('keeps open data readable cross-origin', () => {
-    assert.equal(effectiveHeader('/data/v1/chokepoints/latest.csv', 'Access-Control-Allow-Origin'), '*');
+    assert.equal(effectiveHeader(`/data/${version}/chokepoints/latest.csv`, 'Access-Control-Allow-Origin'), '*');
   });
 
   it('lets the CDN serve stale open data briefly while it revalidates', () => {
     assert.equal(
-      effectiveHeader('/data/v1/chokepoints/latest.json', 'CDN-Cache-Control'),
+      effectiveHeader(`/data/${version}/chokepoints/latest.json`, 'CDN-Cache-Control'),
       'public, s-maxage=3600, stale-while-revalidate=600',
     );
   });
@@ -526,13 +527,14 @@ describe('open data under /data/v1', () => {
   });
 
   it('sends the bare dataset path to the committed datasheet instead of a 404', () => {
-    const datasheet = '/data/v1/chokepoints/README.md';
-    for (const source of ['/data/v1/chokepoints', '/data/v1/chokepoints/']) {
+    const datasheet = `/data/${version}/chokepoints/README.md`;
+    for (const source of [`/data/${version}/chokepoints`, `/data/${version}/chokepoints/`]) {
       const redirect = vercelConfig.redirects.find((entry) => entry.source === source);
       assert.deepEqual(redirect, { source, destination: datasheet, permanent: false }, `${source} must redirect to the datasheet`);
     }
     assert.ok(readFileSync(resolve(__dirname, `../public${datasheet}`), 'utf-8').length > 0);
-    const rewrite = vercelConfig.rewrites.find((entry) => entry.destination.startsWith('/api/open-data-chokepoints?'));
+    const rewrite = vercelConfig.rewrites.find((entry) => entry.source.startsWith(`/data/${version}/chokepoints/`));
+    assert.equal(rewrite.destination, `/api/open-data-chokepoints?version=${version.slice(1)}&file=:file`);
     const [prefix, pattern] = rewrite.source.split(':file');
     assert.equal(
       new RegExp(`^${pattern}$`).test(datasheet.slice(prefix.length)),
@@ -547,8 +549,8 @@ describe('open data under /data/v1', () => {
     return match[1];
   };
 
-  it('gives the self-hosted image the same hourly, cross-origin rule for /data/v1/', () => {
-    const block = nginxLocation('/data/v1/');
+  it(`gives the self-hosted image the same hourly, cross-origin rule for /data/${version}/`, () => {
+    const block = nginxLocation(`/data/${version}/`);
     assert.match(block, /add_header Cache-Control "public, max-age=3600";/);
     assert.match(block, /add_header Access-Control-Allow-Origin "\*" always;/);
     assert.match(nginxLocation('/data/'), /add_header Cache-Control "public, max-age=31536000, immutable";/);
@@ -2554,9 +2556,6 @@ describe('security header guardrails', () => {
       'X-Content-Type-Options',
       'Strict-Transport-Security',
       'Referrer-Policy',
-      'Reporting-Endpoints',
-      'Cross-Origin-Opener-Policy-Report-Only',
-      'Cross-Origin-Embedder-Policy-Report-Only',
       'Permissions-Policy',
       'Content-Security-Policy',
     ];
@@ -2566,45 +2565,31 @@ describe('security header guardrails', () => {
     }
   });
 
-  it('keeps COOP/COEP in report-only mode during rollout', () => {
-    // Relative URL so the apex + every variant subdomain (tech/finance/
-    // commodity/happy, all on the same Vercel deployment) reports
-    // same-origin. An absolute apex URL would force cross-origin POSTs
-    // on subdomain hosts with stripped credentials and inconsistent
-    // browser sampling.
-    assert.equal(
-      getHeaderValue('Reporting-Endpoints'),
-      'wm-coop-coep="/api/security/report"',
-    );
-    assert.equal(
-      getHeaderValue('Cross-Origin-Opener-Policy-Report-Only'),
-      'same-origin; report-to="wm-coop-coep"',
-    );
-    assert.equal(
-      getHeaderValue('Cross-Origin-Embedder-Policy-Report-Only'),
-      'require-corp; report-to="wm-coop-coep"',
-    );
-    assert.equal(getHeaderValue('Cross-Origin-Opener-Policy'), null);
-    assert.equal(getHeaderValue('Cross-Origin-Embedder-Policy'), null);
+  it('sends no COOP/COEP report-only headers on any route', () => {
+    // The report-only rollout (#3912) ran from 2026-05 without enforcement and
+    // cost about 3,200 Vercel invocations per 25 minutes to /api/security/report
+    // (2026-12-24 sample). Re-adding it should be a decision, not a default.
+    const prohibited = new Set([
+      'reporting-endpoints',
+      'cross-origin-opener-policy-report-only',
+      'cross-origin-embedder-policy-report-only',
+      'cross-origin-opener-policy',
+      'cross-origin-embedder-policy',
+    ]);
+    assert.ok(vercelConfig.headers.length > 1);
+    for (const rule of vercelConfig.headers) {
+      for (const { key } of rule.headers ?? []) {
+        assert.ok(!prohibited.has(key.toLowerCase()), `${rule.source} sets ${key}`);
+      }
+    }
   });
 
-  it('keeps self-hosted nginx security headers aligned for COOP/COEP reporting', () => {
+  it('keeps self-hosted nginx security headers aligned: no COOP/COEP reporting', () => {
     const nginxHeaders = readFileSync(
       resolve(__dirname, '../docker/nginx-security-headers.conf'),
       'utf-8',
     );
-    assert.match(
-      nginxHeaders,
-      /add_header Reporting-Endpoints "wm-coop-coep=\\"\/api\/security\/report\\"" always;/,
-    );
-    assert.match(
-      nginxHeaders,
-      /add_header Cross-Origin-Opener-Policy-Report-Only "same-origin; report-to=\\"wm-coop-coep\\"" always;/,
-    );
-    assert.match(
-      nginxHeaders,
-      /add_header Cross-Origin-Embedder-Policy-Report-Only "require-corp; report-to=\\"wm-coop-coep\\"" always;/,
-    );
+    assert.doesNotMatch(nginxHeaders, /Reporting-Endpoints|Cross-Origin-(Opener|Embedder)-Policy/);
   });
 
   it('Permissions-Policy disables all expected browser APIs', () => {
@@ -4216,14 +4201,15 @@ describe('agent readiness: api-catalog + openapi build', () => {
     assert.equal(effectiveCacheControl('/plugin.json'), 'public, max-age=3600');
   });
 
+  const declaredVariants = variantDashboardSource
+    .match(/WEB_DASHBOARD_VARIANTS\s*=\s*\[([^\]]+)\]/)?.[1]
+    .match(/'[^']+'/g)
+    ?.map((value) => value.slice(1, -1)) ?? [];
+
   it('every web-variant build regenerates inventory facts and OpenAPI', () => {
     // build:desktop and build:pro are intentionally excluded — Tauri
     // sidecar builds and the standalone pro-test workspace don't ship
     // the OpenAPI spec.
-    const declaredVariants = variantDashboardSource
-      .match(/WEB_DASHBOARD_VARIANTS\s*=\s*\[([^\]]+)\]/)?.[1]
-      .match(/'[^']+'/g)
-      ?.map((value) => value.slice(1, -1));
     assert.ok(declaredVariants?.length, 'WEB_DASHBOARD_VARIANTS extraction must not be empty');
 
     for (const variant of ['full', ...declaredVariants]) {
@@ -4239,6 +4225,27 @@ describe('agent readiness: api-catalog + openapi build', () => {
         pkg.scripts[prebuildName]?.split(' && ').includes('npm run product:facts'),
         `scripts["${prebuildName}"] must regenerate ignored inventory facts before ${buildName}`,
       );
+    }
+  });
+
+  it('checks browser and worker types before bundling the dashboard', () => {
+    const { scripts } = pkg;
+    assert.equal(scripts['typecheck:frontend'], 'npm run typecheck && npm run typecheck:workers');
+    assert.match(scripts['typecheck:workers'], /\btsc\b.+\btsconfig\.workers\.json\b/);
+
+    const dashboardBuilds = ['build', 'build:desktop', 'build:full', ...declaredVariants.map((variant) => `build:${variant}`)];
+    const otherBuilds = [
+      'build:agent-skills', 'build:ai-search', 'build:ai-search:check', 'build:blog', 'build:blog:raw',
+      'build:crawlable-corpus', 'build:llms-full', 'build:llms-full:check', 'build:openapi',
+      'build:plugin', 'build:pro', 'build:sitemap', 'build:sitemap:check',
+    ];
+    assert.deepEqual(Object.keys(scripts).filter((name) => /^build(?::|$)/.test(name)).sort(),
+      [...dashboardBuilds, ...otherBuilds].sort(), 'Classify every build command');
+    for (const name of dashboardBuilds) {
+      assert.match(scripts[name], / && npm run typecheck:frontend && (?:cross-env VITE_VARIANT=\w+ )?vite build\b/, name);
+    }
+    for (const [file, recipe] of [['Dockerfile', dockerfileSource], ['docker/Dockerfile', frontendDockerfileSource]]) {
+      assert.match(recipe, /^RUN npm run typecheck:frontend && npx vite build$/m, file);
     }
   });
 

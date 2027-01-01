@@ -2,6 +2,7 @@
 // from it bundles the whole catalog JSON into the digest and MCP functions.
 import { SERVER_NEWS_CATALOG } from '../../../../shared/news-catalog.server.generated';
 import { hashString } from '../../../_shared/hash';
+import { feedPublisherHost } from '../../../../shared/publisher-link-gate.js';
 
 export interface ServerFeed {
   name: string;
@@ -82,6 +83,16 @@ export const VARIANT_FEEDS: Record<string, Record<string, ServerFeed[]>> = SERVE
 
 export const INTEL_SOURCES: ServerFeed[] = SERVER_NEWS_CATALOG.intelSources;
 
+// Curated link aggregators: each item links to the submitted article on any
+// site, so only the URL shape is checked, never the publisher.
+// Their links are not publisher-verified, so they never get `linkVerified`
+// and the alert relay re-gates them.
+const LINK_AGGREGATOR_FEED_HOSTS = new Set(['news.ycombinator.com', 'hnrss.org', 'lobste.rs']);
+
+export function isLinkAggregatorFeed(feed: Pick<ServerFeed, 'url'>): boolean {
+  return LINK_AGGREGATOR_FEED_HOSTS.has(feedPublisherHost(feed?.url));
+}
+
 /** Every edition the digest builds. Derived from the catalog layout. */
 export const SERVER_EDITIONS: readonly string[] = SERVER_NEWS_CATALOG.editions;
 
@@ -101,13 +112,14 @@ const gateProfiles = new Map<string, DigestGateProfile>();
 export function digestGateProfile(variant: string): DigestGateProfile {
   const cached = gateProfiles.get(variant);
   if (cached) return cached;
-  const categories = VARIANT_FEEDS[variant] ?? {};
+  const isKnownVariant = Object.prototype.hasOwnProperty.call(VARIANT_FEEDS, variant);
+  const categories = isKnownVariant ? VARIANT_FEEDS[variant]! : {};
   const shape = Object.entries(categories).map(([category, feeds]) => [category, feeds.map((f) => f.url)]);
   if (variant === 'full') shape.push(['intel', INTEL_SOURCES.map((f) => f.url)]);
   const profile: DigestGateProfile = {
     exemptCategories: [...(SERVER_NEWS_CATALOG.gateExempt[variant] ?? [])],
     catalogFingerprint: hashString(JSON.stringify(shape)),
   };
-  gateProfiles.set(variant, profile);
+  if (isKnownVariant) gateProfiles.set(variant, profile);
   return profile;
 }

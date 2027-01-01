@@ -1,14 +1,17 @@
 import { observeDashboardFirstInteraction } from '@/components/dashboard-interaction-analytics';
+import { enqueueSentryCall } from '@/bootstrap/sentry-defer';
 import type {
   AppContext,
   AppModule,
   UnifiedSettingsController,
 } from '@/app/app-context';
 import type { SettingsSectionId } from '@/config/settings-sections';
+import { saveLiveLayout, saveLivePanels } from '@/app/live-layout';
 import { applyVisibleMapDimension } from '@/app/map-dimension-control';
 import type { UnifiedSettingsConfig } from '@/components/UnifiedSettings';
 import type { AirlineIntelPanel } from '@/components/AirlineIntelPanel';
 import type { CustomWidgetPanel } from '@/components/CustomWidgetPanel';
+import { reportOpenFailure, showOpenFailure } from '@/services/open-failure';
 import { deleteWidget, getWidget, saveWidget, isProUser, isProTierResolved } from '@/services/widget-store';
 import { hasPremiumAccess } from '@/services/panel-gating';
 import { isOrbitalLookupOpen } from '@/services/orbital/lookup-host';
@@ -294,9 +297,8 @@ class LazyUnifiedSettings implements UnifiedSettingsController {
       // rejects; that cancellation is also an expected teardown path.
       const actionWasCancelled = pendingGate !== null && !pendingGate.isCurrent();
       if (this.destroyed || actionWasCancelled) return false;
-      console.warn('[settings] Failed to load settings window:', error);
       pendingGate?.cancel();
-      showToast(t('common.error'));
+      reportOpenFailure('settings')(error);
       return false;
     });
   }
@@ -486,6 +488,8 @@ export class EventHandlerManager implements AppModule {
   private idleTimeoutId: ReturnType<typeof setTimeout> | null = null;
   private snapshotIntervalId: ReturnType<typeof setInterval> | null = null;
   private clockIntervalId: ReturnType<typeof setInterval> | null = null;
+  private panelViewObserver: IntersectionObserver | null = null;
+  private panelViewMutationObserver: MutationObserver | null = null;
 
   private readonly idlePauseMs = IDLE_PAUSE_MS;
   private readonly writeUrlState = (): void => {
@@ -569,7 +573,7 @@ export class EventHandlerManager implements AppModule {
       trackPanelToggled(panelId, true);
       this.maybeShowWorkspaceSavePill('toggle');
     }
-    saveToStorage(STORAGE_KEYS.panels, this.ctx.panelSettings);
+    this.savePanelsForUser();
     this.applyPanelSettings();
     this.ctx.unifiedSettings?.refreshPanelToggles();
 
@@ -579,6 +583,17 @@ export class EventHandlerManager implements AppModule {
       (panel as { fetchData: () => void }).fetchData();
     }
     return true;
+  }
+
+  /** Saves the panels after a visitor's change, and says so when the browser refuses. */
+  private savePanelsForUser(relatedSaved = true): void {
+    const saved = saveLivePanels(this.ctx, this.ctx.panelSettings);
+    if (!saved || !relatedSaved) this.reportPanelsNotSaved();
+  }
+
+  /** Leaves an Undo that is already on screen in place. */
+  private reportPanelsNotSaved(): void {
+    showToast(t('dashboardTabs.newTabPanelsNotSaved'), undefined, undefined, true);
   }
 
   /**
@@ -599,7 +614,7 @@ export class EventHandlerManager implements AppModule {
       {
         variant: SITE_VARIANT,
         isPro,
-        persist: (settings) => saveToStorage(STORAGE_KEYS.panels, settings),
+        persist: (settings) => saveLivePanels(this.ctx, settings),
         applyPanelSettings: () => this.applyPanelSettings(),
         trackToggle: trackPanelToggled,
         beforeApply: (committedPanelId, committedEnabled) => {
@@ -695,6 +710,14 @@ export class EventHandlerManager implements AppModule {
     if (this.clockIntervalId) {
       clearInterval(this.clockIntervalId);
       this.clockIntervalId = null;
+    }
+    if (this.panelViewObserver) {
+      this.panelViewObserver.disconnect();
+      this.panelViewObserver = null;
+    }
+    if (this.panelViewMutationObserver) {
+      this.panelViewMutationObserver.disconnect();
+      this.panelViewMutationObserver = null;
     }
     if (this.boundStorageHandler) {
       window.removeEventListener('storage', this.boundStorageHandler);
@@ -913,13 +936,6 @@ export class EventHandlerManager implements AppModule {
     this.initFooterDownload();
 
     this.boundStorageHandler = (e: StorageEvent) => {
-      if (e.key === STORAGE_KEYS.panels && e.newValue) {
-        try {
-          this.ctx.panelSettings = JSON.parse(e.newValue) as Record<string, PanelConfig>;
-          this.applyPanelSettings();
-          this.ctx.unifiedSettings?.refreshPanelToggles();
-        } catch (_) { }
-      }
       if (e.key === STORAGE_KEYS.liveChannels && e.newValue) {
         const panel = this.ctx.panels['live-news'];
         if (panel) {
@@ -984,7 +1000,7 @@ export class EventHandlerManager implements AppModule {
       const config = this.ctx.panelSettings['investigation-war-room'];
       if (config && !config.enabled) {
         userSetPanelEnabled(config, true);
-        saveToStorage(STORAGE_KEYS.panels, this.ctx.panelSettings);
+        this.savePanelsForUser();
       }
       const matchesActiveOverlay = Boolean(this.ctx.activeInvestigationOverlayId)
         && Boolean(pinnedId)
@@ -1076,24 +1092,24 @@ export class EventHandlerManager implements AppModule {
 
       if (panelId.startsWith('cw-')) {
         if (!window.confirm(t('widgets.confirmDelete'))) return;
-        deleteWidget(panelId);
+        const deleted = deleteWidget(panelId);
         const panel = this.ctx.panels[panelId];
         panel?.destroy();
         delete this.ctx.panels[panelId];
         delete this.ctx.panelSettings[panelId];
-        saveToStorage(STORAGE_KEYS.panels, this.ctx.panelSettings);
+        this.savePanelsForUser(deleted);
         panel?.getElement()?.remove();
         return;
       }
 
       if (panelId.startsWith('mcp-')) {
         if (!window.confirm(t('mcp.confirmDelete'))) return;
-        deleteMcpPanel(panelId);
+        const deleted = deleteMcpPanel(panelId);
         const panel = this.ctx.panels[panelId];
         panel?.destroy();
         delete this.ctx.panels[panelId];
         delete this.ctx.panelSettings[panelId];
-        saveToStorage(STORAGE_KEYS.panels, this.ctx.panelSettings);
+        this.savePanelsForUser(deleted);
         panel?.getElement()?.remove();
         return;
       }
@@ -1106,7 +1122,7 @@ export class EventHandlerManager implements AppModule {
       // double-fired the lifecycle hook for live-news / live-webcams.
       trackPanelToggled(panelId, false);
       this.maybeShowWorkspaceSavePill('toggle');
-      saveToStorage(STORAGE_KEYS.panels, this.ctx.panelSettings);
+      this.savePanelsForUser();
       this.applyPanelSettings();
       this.ctx.unifiedSettings?.refreshPanelToggles();
       // push to undo stack (cap size for memory safety)
@@ -1141,10 +1157,10 @@ export class EventHandlerManager implements AppModule {
       void import('@/components/McpConnectModal').then((m) => m.openMcpConnectModal({
         existingSpec: spec,
         onComplete: (updated) => {
-          saveMcpPanel(updated);
+          if (!saveMcpPanel(updated)) showToast(t('dashboardTabs.newTabPanelsNotSaved'));
           (this.ctx.panels[updated.id] as McpDataPanel | undefined)?.updateSpec(updated);
         },
-      })).catch((err) => console.error('[mcp-connect] failed to lazy-load McpConnectModal', err));
+      })).catch(reportOpenFailure('mcp-connect'));
     }) as EventListener);
 
     // undo via Ctrl/Cmd+Z
@@ -1629,6 +1645,7 @@ export class EventHandlerManager implements AppModule {
           markAction: (action) => lifecycle.markD0Action(userId, action),
           canShowProOffer: () => stillCurrent() && canShowD0ProOffer(userId, state.cohort),
           onProOfferShown: () => trackGateHit('lifecycle-d0-follow-pro'),
+          onProOfferVisible: () => trackGateHit('lifecycle-d0-follow-pro-visible'),
           openNotificationsSettings: () => this.ctx.unifiedSettings?.open('notifications'),
         },
       });
@@ -1832,10 +1849,13 @@ export class EventHandlerManager implements AppModule {
         }, 0);
       })
       .catch((err) => {
-        if (openToken === this.missionPopoverOpenToken) {
-          this.missionPopoverOpening = false;
+        const superseded = openToken !== this.missionPopoverOpenToken;
+        if (!superseded) this.missionPopoverOpening = false;
+        if (superseded || trigger === 'auto' || this.ctx.isDestroyed) {
+          console.warn('[mission-picker] failed to load popover module', err);
+          return;
         }
-        console.warn('[mission-picker] failed to load popover module', err);
+        reportOpenFailure('mission-picker')(err);
       });
   }
 
@@ -1897,17 +1917,20 @@ export class EventHandlerManager implements AppModule {
     return layers;
   }
 
-  private persistMissionPanelOrder(panelOrder: string[], bottomPanelIds: string[] = []): void {
-    saveToStorage(this.ctx.PANEL_ORDER_KEY, panelOrder);
-    saveToStorage(this.ctx.PANEL_ORDER_KEY + '-bottom-set', bottomPanelIds);
+  /** False when the browser refused the order. */
+  private persistMissionPanelOrder(panelOrder: string[], bottomPanelIds: string[] = []): boolean {
+    const saved = saveLiveLayout(this.ctx, { order: panelOrder, bottomSet: bottomPanelIds });
     try {
       localStorage.removeItem(this.ctx.PANEL_ORDER_KEY + '-bottom');
     } catch {
       // Storage can be unavailable; the current session still applies the in-memory order.
     }
+    return saved;
   }
 
   private readStoredPanelIds(key: string): string[] | null {
+    // Another window's tab: this window's own order is only on its screen.
+    if (this.ctx.liveLayout?.isForeign()) return null;
     try {
       const raw = localStorage.getItem(key);
       if (!raw) return null;
@@ -2043,9 +2066,9 @@ export class EventHandlerManager implements AppModule {
     const panelSettings = this.limitMissionPanels(applied.panelSettings);
     this.ctx.panelSettings = panelSettings;
     this.ctx.mapLayers = mapLayers;
-    saveToStorage(STORAGE_KEYS.panels, panelSettings);
+    const panelsSaved = saveLivePanels(this.ctx, panelSettings);
     saveToStorage(STORAGE_KEYS.mapLayers, mapLayers);
-    this.persistMissionPanelOrder(applied.panelOrder);
+    const orderSaved = this.persistMissionPanelOrder(applied.panelOrder);
     saveMissionPreset(applied.preset.id);
     trackMissionSelected(applied.preset.id, source);
     if (source === 'user') {
@@ -2076,6 +2099,7 @@ export class EventHandlerManager implements AppModule {
     const showAppliedUndoToast = () => {
       if (this.ctx.isDestroyed) return;
       this.showMissionUndoToast(`Mission preset applied: ${applied.preset.label}`, priorSnapshot, priorTabId);
+      if (!panelsSaved || !orderSaved) this.reportPanelsNotSaved();
     };
     this.renderMissionPresetControl();
     this.closeMissionPresetPopover();
@@ -2103,8 +2127,8 @@ export class EventHandlerManager implements AppModule {
         showToast('Switch back to the original tab to undo', 8000, { label: 'Undo', onClick: runUndo });
         return;
       }
-      this.restoreMissionDashboardState(priorSnapshot);
-      showToast('Previous layout restored');
+      if (this.restoreMissionDashboardState(priorSnapshot)) showToast('Previous layout restored');
+      else this.reportPanelsNotSaved();
     };
     showToast(message, 8000, {
       label: 'Undo',
@@ -2181,7 +2205,8 @@ export class EventHandlerManager implements AppModule {
     };
   }
 
-  private restoreMissionDashboardState(snapshot: MissionDashboardSnapshot): void {
+  /** False when the browser refused to save the restored layout. */
+  private restoreMissionDashboardState(snapshot: MissionDashboardSnapshot): boolean {
     if (this.missionDataRefreshTimer) {
       window.clearTimeout(this.missionDataRefreshTimer);
       this.missionDataRefreshTimer = null;
@@ -2189,9 +2214,9 @@ export class EventHandlerManager implements AppModule {
     const previousMapLayers = { ...this.ctx.mapLayers };
     this.ctx.panelSettings = this.limitMissionPanels(structuredClone(snapshot.panelSettings));
     this.ctx.mapLayers = { ...snapshot.mapLayers };
-    saveToStorage(STORAGE_KEYS.panels, this.ctx.panelSettings);
+    const panelsSaved = saveLivePanels(this.ctx, this.ctx.panelSettings);
     saveToStorage(STORAGE_KEYS.mapLayers, this.ctx.mapLayers);
-    this.persistMissionPanelOrder(snapshot.panelOrder, snapshot.bottomPanelIds);
+    const orderSaved = this.persistMissionPanelOrder(snapshot.panelOrder, snapshot.bottomPanelIds);
     if (snapshot.presetId) {
       saveMissionPreset(snapshot.presetId as MissionPresetId);
     } else {
@@ -2214,6 +2239,7 @@ export class EventHandlerManager implements AppModule {
     }
     this.syncUrlState();
     this.renderMissionPresetControl();
+    return panelsSaved && orderSaved;
   }
 
   /**
@@ -2258,9 +2284,9 @@ export class EventHandlerManager implements AppModule {
     const panelSettings = this.limitMissionPanels(reset.panelSettings);
     this.ctx.panelSettings = panelSettings;
     this.ctx.mapLayers = mapLayers;
-    saveToStorage(STORAGE_KEYS.panels, panelSettings);
+    const panelsSaved = saveLivePanels(this.ctx, panelSettings);
     saveToStorage(STORAGE_KEYS.mapLayers, mapLayers);
-    this.persistMissionPanelOrder(reset.panelOrder);
+    const orderSaved = this.persistMissionPanelOrder(reset.panelOrder);
     clearMissionPreset();
 
     this.applyPanelSettings();
@@ -2276,6 +2302,7 @@ export class EventHandlerManager implements AppModule {
     this.scheduleMissionDataRefresh();
     this.syncUrlState();
     this.showMissionUndoToast('Mission preset reset', priorSnapshot, priorTabId);
+    if (!panelsSaved || !orderSaved) this.reportPanelsNotSaved();
     this.renderMissionPresetControl();
     this.closeMissionPresetPopover();
   }
@@ -2366,6 +2393,8 @@ export class EventHandlerManager implements AppModule {
     this.writeUrlState();
   }
 
+  private layerStorageFailed = false;
+
   applyMapLayerChange(layer: keyof MapLayers, enabled: boolean, source: 'user' | 'programmatic'): void {
     console.log(`[App.onLayerChange] ${layer}: ${enabled} (${source})`);
     if (!isAgentAnalyticsSuppressed()) {
@@ -2375,7 +2404,19 @@ export class EventHandlerManager implements AppModule {
       }
     }
     this.ctx.mapLayers[layer] = enabled;
-    saveToStorage(STORAGE_KEYS.mapLayers, this.ctx.mapLayers);
+    const saved = saveToStorage(STORAGE_KEYS.mapLayers, this.ctx.mapLayers);
+    if (source === 'user' || this.layerStorageFailed) {
+      const persisted = saved && loadFromStorage<Partial<MapLayers>>(STORAGE_KEYS.mapLayers, {})[layer] === enabled;
+      if (source === 'user' && !persisted && !this.layerStorageFailed) {
+        showToast(t('components.intelligenceFindings.breakingAlertsNotSaved', {
+          defaultValue: "Couldn't save. Allow site data for this site or free up browser storage, then try again.",
+        }));
+        enqueueSentryCall(s => s.captureMessage('Map layer preference not saved', {
+          level: 'warning', tags: { stage: saved ? 'readback' : 'write' },
+        }));
+      }
+      this.layerStorageFailed = !persisted;
+    }
     this.syncUrlState();
 
     const sourceIds = LAYER_TO_SOURCE[layer];
@@ -3121,7 +3162,7 @@ export class EventHandlerManager implements AppModule {
           // survive a settings-driven toggle. Re-apply through the owner helper.
           if (enabledChanged) userSetPanelEnabled(current, nextConfig.enabled);
         });
-        saveToStorage(STORAGE_KEYS.panels, this.ctx.panelSettings);
+        this.savePanelsForUser();
         this.applyPanelSettings();
         this.callbacks.updateSearchIndex();
         for (let i = 0; i < enabledChangedCount; i += 1) {
@@ -3179,23 +3220,30 @@ export class EventHandlerManager implements AppModule {
       onSourcesChanged: () => { void this.callbacks.loadAllData(); },
       getLocalizedPanelName: (key: string, fallback: string) => this.getLocalizedPanelName(key, fallback),
       resetLayout: () => {
-        clearPanelSpans();
-        clearPanelColSpans();
         const reset = resetMissionPresetState(
           this.ctx.panelSettings,
           this.getMissionDefaultLayers(),
           SITE_VARIANT,
         );
         for (const panel of Object.values(reset.panelSettings)) delete panel.fontScale;
+        // First: the reload below would bring the old panels back without their order and sizes.
+        if (!saveLivePanels(this.ctx, reset.panelSettings)) {
+          this.reportPanelsNotSaved();
+          return;
+        }
+        clearPanelSpans();
+        clearPanelColSpans();
         this.ctx.panelSettings = reset.panelSettings;
         this.ctx.mapLayers = reset.mapLayers;
-        saveToStorage(STORAGE_KEYS.panels, reset.panelSettings);
         saveToStorage(STORAGE_KEYS.mapLayers, reset.mapLayers);
         saveToStorage(STORAGE_KEYS.mapLayerGateOwnership, []);
         clearMissionPreset();
-        removeStorageValue(this.ctx.PANEL_ORDER_KEY);
-        removeStorageValue(this.ctx.PANEL_ORDER_KEY + '-bottom');
-        removeStorageValue(this.ctx.PANEL_ORDER_KEY + '-bottom-set');
+        // A refused save leaves another tab's order in these keys.
+        if (!this.ctx.liveLayout?.isForeign()) {
+          removeStorageValue(this.ctx.PANEL_ORDER_KEY);
+          removeStorageValue(this.ctx.PANEL_ORDER_KEY + '-bottom');
+          removeStorageValue(this.ctx.PANEL_ORDER_KEY + '-bottom-set');
+        }
         removeStorageValue('map-height');
         removeStorageValue('map-height-mode');
         removeStorageValue('map-split-height');
@@ -3378,6 +3426,8 @@ export class EventHandlerManager implements AppModule {
   }
 
   setupPanelViewTracking(): void {
+    this.panelViewObserver?.disconnect();
+    this.panelViewMutationObserver?.disconnect();
     const viewedPanels = new Set<string>();
     const observer = new IntersectionObserver((entries) => {
       for (const entry of entries) {
@@ -3391,6 +3441,7 @@ export class EventHandlerManager implements AppModule {
         }
       }
     }, { threshold: 0.3 });
+    this.panelViewObserver = observer;
 
     const grid = document.getElementById('panelsGrid');
     if (grid) {
@@ -3407,6 +3458,7 @@ export class EventHandlerManager implements AppModule {
       // re-scan per childList change is cheap and cannot double-count.
       const lateMounts = new MutationObserver(() => observeGridPanels());
       lateMounts.observe(grid, { childList: true });
+      this.panelViewMutationObserver = lateMounts;
     }
   }
 
@@ -3871,6 +3923,7 @@ export class EventHandlerManager implements AppModule {
   private setupMapDimensionToggle(): void {
     const toggle = document.getElementById('mapDimensionToggle');
     if (!toggle) return;
+    let latestSwitch = 0;
     toggle.querySelectorAll<HTMLButtonElement>('.map-dim-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const mode = btn.dataset.mode;
@@ -3878,7 +3931,11 @@ export class EventHandlerManager implements AppModule {
         const isGlobe = mode === 'globe';
         const alreadyGlobe = this.ctx.map?.isGlobeMode() ?? false;
         if (isGlobe === alreadyGlobe) return;
-        void applyVisibleMapDimension(this.ctx, isGlobe ? '3d' : '2d');
+        const thisSwitch = ++latestSwitch;
+        void applyVisibleMapDimension(this.ctx, isGlobe ? '3d' : '2d').then((result) => {
+          if (thisSwitch !== latestSwitch || this.ctx.isDestroyed || !result.fellBack) return;
+          showOpenFailure(result.fallbackError);
+        });
       });
     });
   }
@@ -3909,7 +3966,7 @@ export class EventHandlerManager implements AppModule {
       // The orbital full view raises the map and owns Escape while it is open; it lowers the map itself on leaving.
       // Overlays opened over the fullscreen map close on the same Escape, so the map stays fullscreen.
       if (e.key !== 'Escape' || !isFullscreen || document.body.classList.contains('orbital-full-view')) return;
-      if (document.querySelector('.map-context-menu, .imagery-evidence-sheet, .country-deep-dive.active')) return;
+      if (document.querySelector('.map-context-menu, .imagery-evidence-sheet, .country-deep-dive.active, .layer-help-popup')) return;
       toggle();
     };
     document.addEventListener('keydown', this.boundMapFullscreenEscHandler);

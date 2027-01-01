@@ -70,9 +70,8 @@ const down = { ok: false, status: 503, json: async () => ({}) };
 
 // channelsFor(userId) returns the user's channels, or null for a failed read.
 // onSend(rows) runs inside each Telegram send with the score log as it stands.
-// rpush / lpush / release answer the held-queue push, the event-queue re-push
-// and the dedup-claim compare-and-delete.
-async function drive(rules, event, { channelsFor = () => [TELEGRAM], onSend = async () => {}, rpush = true, lpush = true, release = false } = {}) {
+// rpush / lpush answer the held-queue push and the event-queue re-push.
+async function drive(rules, event, { channelsFor = () => [TELEGRAM], onSend = async () => {}, rpush = true, lpush = true } = {}) {
   const logs = [];
   const scoreLog = new Map();
   const rowsNow = () => [...scoreLog].map(([member, score]) => ({ score, ...JSON.parse(member) }));
@@ -95,7 +94,7 @@ async function drive(rules, event, { channelsFor = () => [TELEGRAM], onSend = as
     if (parsed.hostname === 'api.telegram.org') {
       await onSend(rowsNow());
       sentAt.push(Date.now());
-      return { status: 200, ok: true, json: async () => ({ ok: true }) };
+      return { status: 200, ok: true, json: async () => ({ ok: true, result: { message_id: 1 } }) };
     }
     if (parsed.pathname === '/pipeline' || parsed.pathname === '/multi-exec') {
       const results = JSON.parse(opts.body).map(([cmd, key, ...args]) => {
@@ -106,7 +105,6 @@ async function drive(rules, event, { channelsFor = () => [TELEGRAM], onSend = as
       });
       return { ok: true, json: async () => results };
     }
-    if (parsed.pathname === '/' && JSON.parse(opts.body)[0] === 'EVAL') return ok(release ? 1 : 0);
     if (parsed.pathname.startsWith('/RPUSH/')) return rpush ? ok(1) : down;
     if (parsed.pathname.startsWith('/LPUSH/')) return lpush ? ok(1) : down;
     if (String(url).includes('/SET/')) return ok('OK');
@@ -310,9 +308,8 @@ describe('score-log row per dequeued rss_alert', () => {
   it('tells a channel read the relay retries apart from one it dropped', async () => {
     const channelsFor = (userId) => (userId === 'user-2' ? null : [TELEGRAM]);
     const users = [{}, { userId: 'user-2' }];
-    assert.deepEqual((await drive(users, alert(88), { channelsFor, release: true })).rows[0].outcome, { matched: 2, sent: 1, channelsRequeued: 1 });
-    assert.deepEqual((await drive(users, alert(88), { channelsFor, release: true, lpush: false })).rows[0].outcome, { matched: 2, sent: 1, channelsFailed: 1 });
-    assert.deepEqual((await drive(users, alert(88), { channelsFor, release: false })).rows[0].outcome, { matched: 2, sent: 1, channelsFailed: 1 });
+    assert.deepEqual((await drive(users, alert(88), { channelsFor })).rows[0].outcome, { matched: 2, sent: 1, channelsRequeued: 1 });
+    assert.deepEqual((await drive(users, alert(88), { channelsFor, lpush: false })).rows[0].outcome, { matched: 2, sent: 1, channelsFailed: 1 });
   });
 });
 
@@ -367,7 +364,7 @@ describe('reworded alert check (#10916)', () => {
     const seen = [];
     const embed = async titles => { seen.push(...titles); return titles.map((_, i) => (i === 0 ? [1, 0] : i === 6 ? cosine(0.69) : cosine(0.9 - 0.04 * (i - 1)))); };
     const judge = async (_system, user) => `{"same": ${user.split('\n').findIndex(line => line.includes(bahrain))}}`;
-    const repeat = { ...event, payload: { title: 'Bahrain says Iran struck industrial site as tankers hit in Hormuz', importanceScore: 83 } };
+    const repeat = { ...event, payload: { title: 'Bahrain says Iran struck industrial site amid Hormuz tanker crisis', importanceScore: 86 } };
     const decision = await findRewriteAnchor(repeat, { now: at, pipeline, embed, judge });
     assert.equal(decision.anchor?.id, 'full:bahrain');
     assert.equal(decision.anchor.score.toFixed(2), '0.69');

@@ -97,6 +97,9 @@ const ALLOWED_COMMANDS = new Set([
   'PUBLISH',
   'SETNX', 'SETEX', 'PSETEX', 'GETSET',
   'APPEND', 'STRLEN',
+  // GETRANGE returns part of what GET already returns. The bundle runner reads
+  // only the envelope header with it.
+  'GETRANGE',
 ]);
 
 // EVAL stays blocked as a class — arbitrary server-side Lua is exactly what
@@ -224,6 +227,25 @@ const STORY_ALIAS_PUBLISH_SCRIPT = [
   "if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end",
   'for index = 2, #KEYS do',
   "  redis.call('SET', KEYS[index], ARGV[2], 'EX', ARGV[3])",
+  'end',
+  'return 1',
+].join('\n');
+
+// PINNED COPY of shared/story-alias-publish-script.mjs. Upgrade the proxy
+// before the digest writer. Older writers still use the single-cohort script.
+const STORY_ALIAS_SINGLETONS_SCRIPT = [
+  'local n = #KEYS',
+  "if n < 3 or n > 33 or #ARGV ~= n+1 or ARGV[1] == '' then return 0 end",
+  'local ttl = ARGV[n+1]',
+  "if #ttl > 9 or not ttl:match('^[1-9]%d*$') then return 0 end",
+  "local prefix = KEYS[1]:match('^(.*)story:alias:publish%-lock:v1$')",
+  "if not prefix or redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end",
+  "local base = prefix .. 'story:alias:v1:'",
+  'for i = 2, n do',
+  "  if KEYS[i]:sub(1, #base) ~= base or #KEYS[i] == #base or ARGV[i] == '' then return 0 end",
+  'end',
+  'for i = 2, n do',
+  "  redis.call('SET', KEYS[i], ARGV[i], 'EX', ttl)",
   'end',
   'return 1',
 ].join('\n');
@@ -1193,7 +1215,27 @@ const WRITE_REPORTS_SCRIPT = [
   "return 1",
 ].join('\n');
 
+// PINNED COPY of CLAIM_AND_PUSH_NOTIFICATION_SCRIPT in
+// scripts/shared/notification-dedup.cjs (#12785). Atomic dedup check + queue
+// LPUSH + EX claim so a relay restart between claim and push cannot drop an alert.
+const NOTIFICATION_CLAIM_AND_PUSH_SCRIPT = [
+  "local held = redis.call('GET', KEYS[1])",
+  "if held == ARGV[3] then return 'OK' end",
+  "if held then return 'DUP' end",
+  "redis.call('LPUSH', KEYS[2], ARGV[1])",
+  "redis.call('SET', KEYS[1], ARGV[3], 'EX', ARGV[2])",
+  "return 'OK'",
+].join('\n');
+
+// Pinned copy of api/health.js. Only the fixed deadline claim is allowed.
+const HEALTH_ROLLOUT_DEADLINE_SCRIPT = [
+  "local owner = redis.call('get', KEYS[1])",
+  "return redis.call('get', KEYS[2]) or",
+  "  (owner == ARGV[1] and redis.call('set', KEYS[2], ARGV[2], 'NX') and ARGV[2])",
+].join('\n');
+
 const ALLOWED_EVAL_SCRIPTS = new Set([
+  HEALTH_ROLLOUT_DEADLINE_SCRIPT,
   READ_REPORTS_SCRIPT,
   WRITE_REPORTS_SCRIPT,
   DIGEST_DELIVERY_CLAIM_SCRIPT,
@@ -1213,6 +1255,7 @@ const ALLOWED_EVAL_SCRIPTS = new Set([
   SOURCE_RETRY_CLAIM_SCRIPT,
   DIGEST_LASTGOOD_PUBLISH_SCRIPT,
   STORY_ALIAS_PUBLISH_SCRIPT,
+  STORY_ALIAS_SINGLETONS_SCRIPT,
   RSS_FEED_RENEW_SCRIPT,
   MCP_QUOTA_RESERVE_SCRIPT,
   RESERVE_FREE_ACCOUNT_ALLOWANCE_SCRIPT,
@@ -1233,6 +1276,7 @@ const ALLOWED_EVAL_SCRIPTS = new Set([
   MILITARY_BASES_ARM_STAGING_KEY_TTL_IF_INACTIVE_SCRIPT,
   MILITARY_BASES_BACKFILL_META_IF_ACTIVE_SCRIPT,
   SENT_ALERT_WRITE_SCRIPT,
+  NOTIFICATION_CLAIM_AND_PUSH_SCRIPT,
   MERGE_TRANSIT_GATES_SCRIPT,
   MERGE_TRANSIT_WINDOW_SCRIPT,
 ]);

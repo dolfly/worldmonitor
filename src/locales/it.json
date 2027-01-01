@@ -180,8 +180,8 @@
       "ccfiSource": "Borsa marittima di Shanghai",
       "comtradeSource": "UN Comtrade, dichiarante 156",
       "sourceUnavailable": "Fonte non disponibile",
-      "policyUnavailable": "Official policy and enforcement events are currently unavailable.",
-      "policyPartial": "{{count}} official agencies are temporarily degraded.",
+      "policyUnavailable": "Non disponibile",
+      "policyPartial": "Degradato: {{count}}",
       "status": {
         "loading": "Caricamento",
         "available": "Disponibile",
@@ -689,7 +689,10 @@
       "searchAllIntel": "Cerca in tutta l’intel",
       "countryBrief": "Scheda paese",
       "oilEnergy": "Petrolio ed energia",
-      "popularSearches": "Ricerche popolari"
+      "popularSearches": "Ricerche popolari",
+      "historyUnavailable": "La cronologia dei titoli non è disponibile. Gli altri risultati restano visibili.",
+      "historyLimited": "La cronologia dei titoli è limitata alle ultime {{hours}} ore.",
+      "noPartialMatches": "Nessuna corrispondenza tra i risultati disponibili"
     },
     "signal": {
       "title": "RICERCA DI INTELLIGENZA",
@@ -996,7 +999,8 @@
       "flowVsNormal": "~{{current}} mb/g ({{pct}}% dei {{baseline}} mb/g normali)",
       "coverageTransits": "transiti {{date}}",
       "coverageFlow": "flusso {{date}}",
-      "coverageStatus": "stato {{date}}"
+      "coverageStatus": "stato {{date}}",
+      "noAisCoverage": "Nessuna copertura AIS"
     },
     "tradePolicy": {
       "tariffs": "Dazi",
@@ -1723,8 +1727,12 @@
       "none": "Nessun rilevamento di intelligence recente",
       "monitoring": "MONITORAGGIO",
       "scanning": "Scansione di correlazioni e anomalie...",
-      "reviewRecommended": "{{count}} rilevamenti di intelligence - revisione consigliata",
-      "count": "{{count}} rilevamento di intelligence",
+      "reviewRecommended_one": "{{count}} rilevamento di intelligence - revisione consigliata",
+      "reviewRecommended_many": "{{count}} rilevamenti di intelligence - revisione consigliata",
+      "reviewRecommended_other": "{{count}} rilevamenti di intelligence - revisione consigliata",
+      "count_one": "{{count}} rilevamento di intelligence",
+      "count_many": "{{count}} rilevamenti di intelligence",
+      "count_other": "{{count}} rilevamenti di intelligence",
       "detected": "{{count}} RILEVATI",
       "critical": "{{count}} CRITICI",
       "highPriority": "{{count}} ALTA PRIORITÀ",
@@ -2068,7 +2076,9 @@
       "tonePositive": "Positivo",
       "overall": "Complessivo: {{tone}}",
       "signalTypesEvents": "{{types}} tipi di segnale • {{events}} eventi",
-      "newsSignals": "{{news}} notizie • {{signals}} segnali",
+      "newsSignals_one": "{{news}} notizie • {{count}} segnale",
+      "newsSignals_many": "{{news}} notizie • {{count}} segnali",
+      "newsSignals_other": "{{news}} notizie • {{count}} segnali",
       "sources_many": "{{count}} fonti",
       "provenanceTitle": "Provenienza della copertura: quante storie acquisite e quante fonti distinte sono state utilizzate per selezionare questo briefing",
       "compiledFrom": "Compilato da {{stories}} storie provenienti da {{sources}} fonti",
@@ -2245,7 +2255,10 @@
       "showMap": "Mostra mappa",
       "hideMap": "Nascondi mappa",
       "clearTrails": "Cancella tracce",
-      "locate": "Mostra la mia posizione"
+      "locate": "Mostra la mia posizione",
+      "aisNotice": "Le posizioni delle navi potrebbero essere incomplete o ritardate. Non idoneo per la navigazione, la sicurezza o la conformità.",
+      "aisNoCoverage": "Nessuna copertura AIS: {{names}}",
+      "aisCredits": "Dati delle navi:"
     },
     "mapLocate": {
       "locating": "Localizzazione…",
@@ -4757,6 +4770,8 @@
   "common": {
     "loading": "Caricamento...",
     "error": "Errore",
+    "openFailed": "Impossibile aprire. Controlla la connessione e riprova.",
+    "openFailedOther": "Impossibile aprire.",
     "noData": "Nessun dato disponibile",
     "retrying": "Nuovo tentativo...",
     "failedToLoad": "Errore nel caricamento dei dati",
@@ -4950,6 +4965,11 @@
       "tabbedComparison": "Confronto a schede degli eventi di conflitto per regione"
     }
   },
+  "telegramReconnect": {
+    "label": "Notifiche di Telegram",
+    "message": "Le notifiche Telegram sono in pausa. Conferma la tua chat nelle impostazioni delle notifiche.",
+    "action": "Ricollega Telegram"
+  },
   "connectivity": {
     "offlineCached": "Offline — visualizzazione dati in cache da {{freshness}}.",
     "offlineUnavailable": "Offline — i dati in tempo reale non sono attualmente disponibili.",
@@ -4965,8 +4985,8 @@
     "features": {
       "orefSirens1": "Avvisi in tempo reale di missili e razzi israeliani",
       "orefSirens2": "Mappatura zone sirene con classificazione delle minacce",
-      "xIntel1": "Curated public news accounts on X",
-      "xIntel2": "API-fresh posts with official permalinks",
+      "xIntel1": "Account di notizie X selezionati",
+      "xIntel2": "Post e permalink aggiornati via API",
       "ukraineSirens1": "Segnali d'allarme aereo ucraini in tempo reale per oblast",
       "ukraineSirens2": "Feed di Kyiv con consapevolezza dell'ora legale e protezioni contro il decadimento e il congelamento upstream"
     }
@@ -5028,7 +5048,7 @@
     "newTabOptionsHint": "Le schede che hai già non cambiano.",
     "useThisTabPanels": "Usa i pannelli di questa scheda",
     "useDefaultPanels": "Usa i pannelli predefiniti",
-    "newTabPanelsNotSaved": "Impossibile salvare. Questo browser blocca l'archiviazione del sito.",
+    "newTabPanelsNotSaved": "Impossibile salvare. Consenti i dati del sito per questo sito o libera spazio di archiviazione del browser, quindi riprova.",
     "team": "Team",
     "teamDashboards": "Dashboard del team"
   },
@@ -5078,7 +5098,8 @@
     "resilienceMissing": "Resilienza non disponibile",
     "noEvents": "Nessun titolo selezionato acquisito per questa data. Ciò non dimostra l’assenza di eventi.",
     "unlock90": "Sblocca 90 giorni con Pro",
-    "unlock365": "Sblocca 365 giorni con un piano API"
+    "unlock365": "Sblocca 365 giorni con un piano API",
+    "snapshotNoteWithTime": "Istantanea giornaliera ({{time}} UTC) · l’Indice di Instabilità in tempo reale sopra si aggiorna durante la giornata."
   },
   "layerExplanation": {
     "labels": {
@@ -5516,7 +5537,7 @@
     "cancel": "Annulla",
     "saved": "Questa scheda è focalizzata su {{countries}}.",
     "cleared": "Focus cancellato. Questa scheda mostra il mondo intero.",
-    "notSaved": "Impossibile salvare. Questo browser sta bloccando l'archiviazione del sito.",
+    "notSaved": "Impossibile salvare. Consenti i dati del sito per questo sito o libera spazio di archiviazione del browser, quindi riprova.",
     "plusNeighbours_one": "+ {{count}} paese confinante",
     "plusNeighbours_many": "+ {{count}} paesi confinanti",
     "plusNeighbours_other": "+ {{count}} vicini",
@@ -6344,5 +6365,10 @@
       "loadFailed": "Caricamento non riuscito",
       "saveFailed": "Non è stato possibile salvare. Riprova."
     }
+  },
+  "emailReconnect": {
+    "label": "Notifiche email",
+    "message": "Le notifiche email sono in pausa. Collega l'email del tuo account nelle impostazioni delle notifiche.",
+    "action": "Riconnetti email"
   }
 }

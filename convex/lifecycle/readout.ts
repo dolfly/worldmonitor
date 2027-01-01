@@ -22,7 +22,8 @@ import {
   isPaymentChargeRevoked,
   summarizePaymentRevocations,
 } from "../payments/subscriptionHelpers";
-import { READOUT_RETRY_MAX_AGE_MS } from "../readouts/ledger";
+import { allowsCheckoutAnalytics, CHECKOUT_SESSION_EVENT_RETENTION_MS, firstChargeNet, reportPaymentOutcome } from "../payments/checkoutSessionLog";
+import { hasUnknownS1Acceptance, READOUT_RETRY_MAX_AGE_MS } from "../readouts/ledger";
 import { alertExperimentId } from "../readouts/types";
 import { LIFECYCLE_STAGES, type LifecycleStage } from "./copy";
 import {
@@ -107,6 +108,74 @@ const SIGNUP_WINDOW_METRICS = [
 type SignupWindowMetric = (typeof SIGNUP_WINDOW_METRICS)[number];
 export type SignupWindowMetrics = Record<SignupWindowMetric, number>;
 
+function emptyFirstDay() {
+  return {
+    signupUnknown: 0, mature: 0, enrolledAfterDayOne: 0, initiated: 0, attempted: 0,
+    checkout: 0, shownBeforeCheckout: 0, checkoutExpired: 0,
+    paid: 0, monthly: 0, timingUnknown: 0, planUnknown: 0, amountUnknown: 0,
+    allPlansAmountUnknown: 0, allPlansMinor: {} as Record<string, number>,
+    monthlyMinor: {} as Record<string, number>,
+  };
+}
+export type FirstDayMetrics = ReturnType<typeof emptyFirstDay>;
+
+// Count eligible mature enrollments, including buyers who never opened the dashboard
+// and accounts whose access has since expired. Only the first charge qualifies.
+async function collectFirstDay(
+  ctx: QueryCtx, bucket: FirstDayMetrics, enrollment: Doc<"lifecycleEnrollments">,
+  start: number, asOf: number,
+) {
+  const end = start + DAY_MS;
+  if (end > asOf) return;
+  bucket.mature++;
+  // Keep the signup denominator independent of when the enrollment job ran.
+  if (enrollment.enrolledAt >= end) bucket.enrolledAfterDayOne++;
+  const { userId, d0ShownAt } = enrollment;
+  // The rate-limit window rotates in place. Only creation dates the first admission.
+  const admission = await ctx.db.query("checkoutAdmissions")
+    .withIndex("by_user", q => q.eq("userId", userId)).first();
+  if (admission && admission._creationTime >= start && admission._creationTime < end) bucket.initiated++;
+  const attempt = await ctx.db.query("paymentEvents")
+    .withIndex("by_userId_occurredAt", q => q.eq("userId", userId).gte("occurredAt", start).lt("occurredAt", end))
+    .filter(q => q.and(q.eq(q.field("type"), "charge"), q.or(
+      q.eq(q.field("status"), "failed"), q.eq(q.field("status"), "processing"),
+      q.eq(q.field("status"), "requires_customer_action"), q.eq(q.field("status"), "cancelled"),
+      q.eq(q.field("status"), "succeeded"),
+    ))).first();
+  if (attempt) bucket.attempted++;
+  if (start < asOf - CHECKOUT_SESSION_EVENT_RETENTION_MS) {
+    bucket.checkoutExpired++;
+  } else {
+    const session = await ctx.db.query("checkoutSessionEvents")
+      .withIndex("by_user_occurredAt", q => q.eq("userId", userId).gte("occurredAt", start).lt("occurredAt", end))
+      .first();
+    if (session) {
+      bucket.checkout++;
+      if (d0ShownAt !== undefined && d0ShownAt >= start && d0ShownAt < session.occurredAt) bucket.shownBeforeCheckout++;
+    }
+  }
+  const outcome = await reportPaymentOutcome(ctx, userId, start, end, asOf);
+  if (outcome === "paidTimingUnknown") bucket.timingUnknown++;
+  if (outcome !== "firstPaid") return;
+  bucket.paid++;
+  const { charge, net } = await firstChargeNet(ctx, userId, start, end, asOf);
+  if (!charge?.planKey) bucket.planUnknown++;
+  const monthly = ["pro_monthly", "pro_monthly_mcp", "pro_business_monthly"].includes(charge?.planKey ?? "");
+  if (monthly) bucket.monthly++;
+  if (net === 0) return;
+  // A partial refund in the buyer's currency cannot establish the tax or FX
+  // adjustment to the settlement. Never estimate it or combine currencies.
+  const { settlement_amount: amount, settlement_tax: tax, settlement_currency: currency } = charge?.rawPayload ?? {};
+  if (!charge || net !== charge.amount || !["USD", "EUR", "GBP"].includes(currency) ||
+      !Number.isSafeInteger(amount) || !Number.isSafeInteger(tax) || tax < 0 || amount <= tax) {
+    bucket.allPlansAmountUnknown++;
+    if (monthly) bucket.amountUnknown++;
+    return;
+  }
+  bucket.allPlansMinor[currency] = (bucket.allPlansMinor[currency] ?? 0) + amount - tax;
+  if (monthly) bucket.monthlyMinor[currency] = (bucket.monthlyMinor[currency] ?? 0) + amount - tax;
+}
+
 export interface CohortMetrics {
   enrolled: number;
   verified: number;
@@ -143,6 +212,7 @@ export interface CohortMetrics {
   holdoutLeakLatestAt: number;
   /** Same counts split by sign-up time, one entry per `LIFECYCLE_SIGNUP_WINDOWS`. */
   signupWindows: SignupWindowMetrics[];
+  firstDay: FirstDayMetrics[];
 }
 
 export interface StageMetrics {
@@ -174,6 +244,7 @@ export interface LifecycleExperimentReadout {
   treatmentTruncated: boolean;
   holdoutTruncated: boolean;
   paymentTimingTruncated?: boolean;
+  firstDayUnavailable?: boolean;
   treatment: CohortMetrics;
   holdout: CohortMetrics;
   stages: Record<LifecycleStage, StageMetrics>;
@@ -253,6 +324,7 @@ export function emptyCohortMetrics(): CohortMetrics {
     holdoutLeakSent: 0,
     holdoutLeakLatestAt: 0,
     signupWindows: LIFECYCLE_SIGNUP_WINDOWS.map(emptySignupWindow),
+    firstDay: LIFECYCLE_SIGNUP_WINDOWS.map(emptyFirstDay),
   };
 }
 
@@ -311,6 +383,19 @@ function mergeCohortMetrics(target: CohortMetrics, delta: CohortMetrics): void {
   target.holdoutLeakLatestAt = Math.max(target.holdoutLeakLatestAt, delta.holdoutLeakLatestAt);
   target.signupWindows.forEach((window, idx) => {
     for (const key of SIGNUP_WINDOW_METRICS) window[key] += delta.signupWindows[idx]![key];
+  });
+}
+
+function mergeFirstDay(target: FirstDayMetrics[], delta: FirstDayMetrics[]) {
+  target.forEach((total, idx) => {
+    const page = delta[idx]!;
+    for (const key of Object.keys(page) as Array<keyof FirstDayMetrics>) {
+      if (key === "monthlyMinor" || key === "allPlansMinor") {
+        for (const [currency, amount] of Object.entries(page[key])) {
+          total[key][currency] = (total[key][currency] ?? 0) + amount;
+        }
+      } else total[key] += page[key];
+    }
   });
 }
 
@@ -509,21 +594,49 @@ export function computeReturnLift(
   };
 }
 
-export const readLifecycleReadoutPage = internalQuery({
-  args: {
-    cohort: v.union(v.literal("treatment"), v.literal("holdout")),
-    now: v.number(),
-    cursor: v.union(v.string(), v.null()),
-    pageSize: v.optional(v.number()),
+const cohortPageArgs = {
+  cohort: v.union(v.literal("treatment"), v.literal("holdout")),
+  now: v.number(),
+  cursor: v.union(v.string(), v.null()),
+  pageSize: v.optional(v.number()),
+};
+
+function enrollmentPage(ctx: QueryCtx, args: {
+  cohort: LifecycleCohort; now: number; cursor: string | null; pageSize?: number;
+}) {
+  const numItems = Math.max(1, Math.min(args.pageSize ?? READOUT_PAGE_SIZE, READOUT_PAGE_SIZE));
+  return ctx.db
+    .query("lifecycleEnrollments")
+    .withIndex("by_cohort_enrolledAt", (q) =>
+      q.eq("cohort", args.cohort).lte("enrolledAt", args.now),
+    )
+    .paginate({ numItems, cursor: args.cursor });
+}
+
+type FirstDayPage = { windows: FirstDayMetrics[]; isDone: boolean; continueCursor: string };
+
+export const readFirstDayPage = internalQuery({
+  args: cohortPageArgs,
+  handler: async (ctx, args) => {
+    const page = await enrollmentPage(ctx, args);
+    const windows = LIFECYCLE_SIGNUP_WINDOWS.map(emptyFirstDay);
+    await Promise.all(page.page.map(async enrollment => {
+      if (!await allowsCheckoutAnalytics(ctx, enrollment.userId)) return;
+      const user = await ctx.db.query("users")
+        .withIndex("by_userId", q => q.eq("userId", enrollment.userId)).first();
+      const start = user?.clerkCreatedAt;
+      const bucket = windows[lifecycleSignupWindowIndex(start ?? user?.firstSeenAt ?? enrollment.enrolledAt)]!;
+      if (start === undefined) bucket.signupUnknown++;
+      else await collectFirstDay(ctx, bucket, enrollment, start, args.now);
+    }));
+    return { windows, isDone: page.isDone, continueCursor: page.continueCursor };
   },
+});
+
+export const readLifecycleReadoutPage = internalQuery({
+  args: cohortPageArgs,
   handler: async (ctx, args): Promise<ReadoutPageResult> => {
-    const numItems = Math.max(1, Math.min(args.pageSize ?? READOUT_PAGE_SIZE, READOUT_PAGE_SIZE));
-    const page = await ctx.db
-      .query("lifecycleEnrollments")
-      .withIndex("by_cohort_enrolledAt", (q) =>
-        q.eq("cohort", args.cohort).lte("enrolledAt", args.now),
-      )
-      .paginate({ numItems, cursor: args.cursor });
+    const page = await enrollmentPage(ctx, args);
 
     const metrics = emptyCohortMetrics();
     const stages = emptyStages();
@@ -587,7 +700,7 @@ export const readLifecycleReadoutPage = internalQuery({
             .first(),
         ]);
 
-      // Enrollment can lag sign-up (late Clerk event or scan), so group by sign-up time.
+      // Preserve the historical grouping even when a later Clerk event dates signup earlier.
       const windowIndex = lifecycleSignupWindowIndex(user?.firstSeenAt ?? enrollment.enrolledAt);
       const count = (key: SignupWindowMetric) => countAccount(metrics, windowIndex, key);
       count("enrolled");
@@ -887,6 +1000,7 @@ export async function collectLifecycleExperimentReadout(
     maxPagesPerCohort?: number;
     maxPaymentEventsPages?: number;
     deadlineMs?: number;
+    alertedHoldoutLeakAt?: number;
   } = {},
 ): Promise<LifecycleExperimentReadout> {
   return collectLifecycleReadout(
@@ -896,6 +1010,7 @@ export async function collectLifecycleExperimentReadout(
     opts.maxPagesPerCohort ?? READOUT_MAX_PAGES_PER_COHORT,
     opts.deadlineMs,
     opts.maxPaymentEventsPages ?? READOUT_PAYMENT_EVENTS_MAX_PAGES,
+    { alertedHoldoutLeakAt: opts.alertedHoldoutLeakAt },
   );
 }
 
@@ -906,7 +1021,11 @@ async function collectLifecycleReadout(
   maxPagesPerCohort = READOUT_MAX_PAGES_PER_COHORT,
   deadlineMs?: number,
   maxPaymentEventsPages = READOUT_PAYMENT_EVENTS_MAX_PAGES,
+  { coreOnly, alertedHoldoutLeakAt }: { coreOnly?: boolean; alertedHoldoutLeakAt?: number } = {},
 ): Promise<LifecycleExperimentReadout> {
+  // Start the CLI budget before the core scans, but never shorten those scans.
+  // Scheduled runs reserve five seconds for the evaluator and alert handoff.
+  const firstDayDeadline = deadlineMs === undefined ? Date.now() + 8 * 60_000 : deadlineMs - 5_000;
   const treatment = emptyCohortMetrics();
   const holdout = emptyCohortMetrics();
   const stages = emptyStages();
@@ -1001,6 +1120,47 @@ async function collectLifecycleReadout(
   const treatmentTruncated = treatmentScan.cohortTruncated;
   const holdoutTruncated = holdoutScan.cohortTruncated;
   const truncated = treatmentTruncated || holdoutTruncated;
+  // Finish the safety scan first. Never publish partial rates or lose a
+  // holdout alert because an optional preference or payment read failed.
+  const scanFirstDay = async (cohort: LifecycleCohort) => {
+    const windows = LIFECYCLE_SIGNUP_WINDOWS.map(emptyFirstDay);
+    let cursor: string | null = null;
+    for (let i = 0; i < maxPagesPerCohort; i++) {
+      const remaining = firstDayDeadline - Date.now();
+      if (remaining <= 0) return null;
+      const query: Promise<FirstDayPage> = ctx.runQuery(
+        internal.lifecycle.readout.readFirstDayPage, { cohort, now, cursor, pageSize },
+      );
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const page: FirstDayPage | null = await Promise.race([
+        query, new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), remaining); }),
+      ]).finally(() => clearTimeout(timer));
+      if (!page) return null;
+      mergeFirstDay(windows, page.windows);
+      if (page.isDone) return windows;
+      cursor = page.continueCursor;
+    }
+    return null;
+  };
+  let firstDayUnavailable = true;
+  // Only dispatch supplies the timestamp of the latest sent or queued alert.
+  // Return new breaches immediately. A previously alerted leak must not
+  // suppress first-day reporting on every subsequent run.
+  const newLeak = alertedHoldoutLeakAt !== undefined && holdout.holdoutLeakLatestAt > alertedHoldoutLeakAt;
+  if (!truncated && !coreOnly && !newLeak) {
+    try {
+      const t = await scanFirstDay("treatment");
+      const h = t && await scanFirstDay("holdout");
+      if (t && h) {
+        treatment.firstDay = t;
+        holdout.firstDay = h;
+        firstDayUnavailable = false;
+      }
+    } catch {
+      // sentry-coverage-ok: the digest reports this gap without preference or payment data.
+      console.warn("[lifecycle] First-day metrics unavailable");
+    }
+  }
   const paymentTimingTruncated =
     treatmentScan.paymentTimingTruncated || holdoutScan.paymentTimingTruncated;
 
@@ -1011,6 +1171,7 @@ async function collectLifecycleReadout(
 
   return {
     generatedAt: now,
+    firstDayUnavailable,
     cutoffMs: getEffectiveLifecycleCutoffMs(),
     enabled: isLifecycleSendingEnabled(now),
     truncated,
@@ -1035,9 +1196,12 @@ async function collectLifecycleReadout(
 /**
  * On-demand CLI readout (live as of `Date.now()`):
  *   `npx convex run lifecycle/readout:getLifecycleExperimentReadout '{}'`
+ * For holdout diagnostics without the optional first-day scan, pass
+ * `'{"coreOnly":true}'`. This leaves the original cohort page limits intact.
  */
 export const getLifecycleExperimentReadout = internalAction({
   args: {
+    coreOnly: v.optional(v.boolean()),
     pageSize: v.optional(v.number()),
     maxPagesPerCohort: v.optional(v.number()),
     maxPaymentEventsPages: v.optional(v.number()),
@@ -1055,7 +1219,7 @@ export const getLifecycleExperimentReadout = internalAction({
         READOUT_PAYMENT_EVENTS_MAX_PAGES,
       ),
     );
-    return collectLifecycleReadout(ctx, now, args.pageSize, cap, undefined, paymentPagesCap);
+    return collectLifecycleReadout(ctx, now, args.pageSize, cap, undefined, paymentPagesCap, { coreOnly: args.coreOnly });
   },
 });
 
@@ -1077,5 +1241,74 @@ export const sendWeeklyLifecycleReadout = internalAction({
     reason: "migrated_to_readouts";
   }> => {
     return { sent: false, reason: "migrated_to_readouts" };
+  },
+});
+
+function emptyS1Arm() {
+  return {
+    assigned: 0, offersSent: 0, acceptanceUnknown: 0, mature7d: 0, trial7d: 0, s1Trial7d: 0,
+    unsubscribed7d: 0, complaints7d: 0, mature21d: 0, hostedCheckout: 0,
+    firstPaid: 0, paidTimingUnknown: 0,
+  };
+}
+
+/** Sum pages for a fixed run and cutoff. Include silent controls and failed
+ * sends in their original arms. Send time cannot anchor a no-send control. */
+export const s1BriefExperiment = internalQuery({
+  args: { startMs: v.number(), asOfMs: v.number(), cursor: v.union(v.string(), v.null()) },
+  handler: async (ctx, { startMs, asOfMs, cursor }) => {
+    const now = Date.now();
+    if (![startMs, asOfMs].every(Number.isSafeInteger) || startMs > asOfMs ||
+        asOfMs > now || startMs < now - CHECKOUT_SESSION_EVENT_RETENTION_MS) {
+      throw new Error("Use a valid run and cutoff within 90 days");
+    }
+    const { page, isDone, continueCursor } = await ctx.db.query("lifecycleEmails")
+      .withIndex("by_s1_run", q => q.eq("s1Experiment.startMs", startMs).lte("s1Experiment.assignedAt", asOfMs))
+      .paginate({ cursor, numItems: 25 });
+    const arms = {
+      followerSilent: emptyS1Arm(), followerSample: emptyS1Arm(),
+      standard: emptyS1Arm(), sample: emptyS1Arm(),
+    };
+    for (const row of page) {
+      if (!row.s1Experiment || row.stage !== "s1") continue;
+      const { assignedAt, arm } = row.s1Experiment;
+      const bucket = arms[arm];
+      bucket.assigned++;
+      if (row.offersTrial && row.sentAt !== undefined && row.sentAt <= asOfMs) bucket.offersSent++;
+      if (row.status !== "claimed" && hasUnknownS1Acceptance(row)) bucket.acceptanceUnknown++;
+      const week = assignedAt + 7 * DAY_MS;
+      if (week > asOfMs) continue;
+      bucket.mature7d++;
+      const trial = await ctx.db.query("digestTrials")
+        .withIndex("by_userId", q => q.eq("userId", row.userId)).first();
+      if (trial && trial.startedAt >= assignedAt && trial.startedAt < week) {
+        bucket.trial7d++;
+        if (trial.source === "s1") bucket.s1Trial7d++;
+      }
+      const enrollment = await ctx.db.query("lifecycleEnrollments")
+        .withIndex("by_userId", q => q.eq("userId", row.userId)).first();
+      if (enrollment?.verifiedEmail) {
+        const address = enrollment.verifiedEmail.trim().toLowerCase();
+        const suppression = await ctx.db.query("emailSuppressions")
+          .withIndex("by_normalized_email", q => q.eq("normalizedEmail", address)).first();
+        if (suppression) {
+          const unsub = suppression.unsubscribedAt ??
+            (suppression.reason === "unsubscribe" ? suppression.suppressedAt : undefined);
+          if (unsub !== undefined && unsub >= assignedAt && unsub < week) bucket.unsubscribed7d++;
+          if (suppression.reason === "complaint" && suppression.suppressedAt >= assignedAt &&
+              suppression.suppressedAt < week) bucket.complaints7d++;
+        }
+      }
+      const end = assignedAt + 21 * DAY_MS;
+      if (end > asOfMs) continue;
+      bucket.mature21d++;
+      const checkout = await ctx.db.query("checkoutSessionEvents")
+        .withIndex("by_user_occurredAt", q => q.eq("userId", row.userId)
+          .gte("occurredAt", assignedAt).lt("occurredAt", end)).first();
+      if (checkout) bucket.hostedCheckout++;
+      const outcome = await reportPaymentOutcome(ctx, row.userId, assignedAt, end, asOfMs);
+      if (outcome) bucket[outcome]++;
+    }
+    return { ...arms, isDone, continueCursor };
   },
 });

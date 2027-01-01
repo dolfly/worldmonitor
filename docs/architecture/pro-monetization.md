@@ -112,18 +112,150 @@ Check unknown intent coverage before comparing cohorts. Keep this account report
 
 After the first labeled write, deploying the old Convex schema can fail validation. To stop attribution, roll back the browser launchers and deploy a backend revision that stops reading the label from Clerk but retains `signupIntent: v.optional(v.string())` on `users`. This preserves existing labels and lets the backend ignore metadata from older tabs and delayed webhooks. Keep the optional field until no stored user document contains it.
 
-## Homepage value preview experiment (#12491)
+## S1 Daily Brief trial experiment (#12491)
 
-The English homepage keeps the current price link until React is interactive and Umami is available. Visitors with a live session redirect, a hidden page, disabled analytics, unavailable storage, no Web Locks support or no native dialog support do not enroll while those conditions apply. Each eligible browser has a 50% chance of seeing the current price link (control) or a sample workflow with a direct price link (value). The browser keeps its original arm, channel, viewport band and assignment time in local storage for 30 days. An expired assignment returns to the control UI without enrolling again. Clearing site data or switching origins can break attribution.
+**Off by default.** After the Convex schema, index and functions are deployed and launch is approved,
+set `LIFECYCLE_S1_BRIEF_START_MS` in Convex to a future UTC epoch time in milliseconds.
+Keep that value fixed. The run covers accounts first seen in the next 28 days, including the start
+and excluding the end. Allow five more days for the last S1 scans. Existing lifecycle switches,
+the original holdout, verified email, suppression, frequency and entitlement checks still apply.
 
-**Decision rule.** Start the comparison after confirming both frontend and backend deployments. Collect at least 14 complete UTC days of assignments. Allow seven more days for the last cohort to mature. Extend enrollment if there are too few first payments for a useful comparison. Check the split, collector and checkout log failures, and free dashboard engagement before interpreting a lift. Avoid calling a winner from clicks alone.
+At the first eligible S1 scan (48 to under 120 hours after signup), trial-eligible accounts in
+the lifecycle treatment group enter one of two comparisons. An independent account hash splits
+each group 50/50. The ledger keeps the assignment and its time across retries.
 
-- Use Umami `welcome-experiment-assigned` events per arm as the denominator. Filter by the same assignment dates, acquisition channel and `vw` band as the report. The device dimension in Umami can further segment engagement.
-- For first payments and recorded checkouts, run the internal `payments/checkoutSessionLog:welcomeExperimentFunnel` query. Supply fixed UTC milliseconds for `sinceMs` (inclusive), `untilMs` (exclusive), `asOfMs` (at least seven days after the end), an initial null `cursor` and optional `channel` and `vw`. Sum each arm across pages with `continueCursor` until `isDone`. Use cohorts within 90 days. The first retained tagged checkout fixes the account’s arm. The query fails explicitly if it needs more than 100 history rows per account.
-- Compare `firstPaid` per assigned browser as the primary outcome, with `hostedCheckout` as a secondary outcome. Both count distinct accounts within seven days of assignment. Keep `paidTimingUnknown` separate. These are estimates. The browser reports its own assignment. Validation checks the fields and age but cannot verify enrollment against Umami. A caller can misattribute its own account. An account can use multiple browsers, analytics events can be lost, and untagged or unrecorded checkouts cannot be attributed. Convex checks the buyer’s saved analytics preference when writing the checkout log. An account-wide opt-out suppresses the experiment tag and keeps the operational checkout record. If the checkout action has already used eight seconds or the preference read fails, the log omits the tag. If the tagged transaction fails to commit, the checkout action queues one untagged write with the original checkout time. Check Convex logs for `[checkout-session-log] attribution skipped` before interpreting results. These warnings indicate incomplete coverage and contain no account or experiment details. No experiment fields go to Dodo.
-- Compare `welcome-experiment-view` (visible hero), `welcome-pro-preview-open` (value only), `welcome-pro-arrival` (same-tab pricing entry) and `welcome-experiment-free` (dashboard link click) by arm. Use distinct visits for engagement rates. Free clicks are a guardrail and do not establish a successful dashboard load. The existing `welcome-cta` event remains separate.
+| Country follow at assignment | Control | Treatment | Effect measured |
+| --- | --- | --- | --- |
+| Yes | `followerSilent` receives no S1 | `followerSample` receives the example | Introducing the sample invitation |
+| No | `standard` receives the existing invitation | `sample` receives the example | Changing the subject and content |
 
-Set `VITE_WELCOME_PRO_EXPERIMENT=off` and rebuild both web bundles to stop enrollment, restore the price link and omit experiment fields from new checkout requests. Already open tabs must reload. Retain the optional checkout log field during rollback until tagged rows expire.
+Both offers require dashboard confirmation. Later follows can suppress an ordinary invitation
+without moving the account between groups. Never pool these comparisons or infer a copy-only
+effect for followers. The existing lifecycle reports mix treatments.
+
+Run internal `lifecycle/readout:s1BriefExperiment` with the original `startMs`, a fixed
+`asOfMs` and `cursor: null`. Sum each arm across pages using `continueCursor` until `isDone`.
+Keep results private. Count from assignment, including failed and skipped sends.
+
+- Primary outcome is `trial7d / mature7d` from any source. Silent controls can start in settings.
+  Use `s1Trial7d` only to diagnose attribution. `offersSent` records provider acceptance, not inbox delivery.
+  `acceptanceUnknown` counts currently skipped or abandoned offers with a stored payload but
+  no recorded acceptance. Some may have stopped before the first send attempt. Check Resend
+  before drawing delivery conclusions. This count uses current ledger status even for past cutoffs.
+  The daily signup-to-trial report also covers pending claims with a saved trial offer,
+  including ordinary S1 invitations. It withholds yield for windows overlapping the six-hour
+  retry period plus the final 30-minute send lease. This conservative estimate covers queue
+  and provider delays. Trial and confirmed offer counts remain visible.
+- Compare `hostedCheckout` and `firstPaid` per `mature21d`. Report `paidTimingUnknown` separately.
+  It includes unresolved reconciliation timing and accounts that exceed the 100-row search
+  for a first success or the separate 100-row reconciliation check.
+  Trial lift alone does not establish paid lift. Missing checkout logs and account deletion limit coverage.
+- Monitor provider complaints and unintended sends immediately. Pause on either, including any
+  S1 send to a silent control or holdout. Check seven-day unsubscribes and complaints per mature
+  account before expanding. Address changes and later suppression updates can hide earlier events.
+
+Make one final comparison 54 days after start, within the 90-day checkout retention window.
+Require at least 150 mature accounts per follower arm or 1,000 per nonfollower arm and at least
+10 trial starts across each comparison. These are reporting floors, not a power guarantee.
+Report absolute differences with 95% confidence intervals. Use two-sided Fisher exact tests
+with Holm correction across the two comparisons at 5%. Treat sparse or inconclusive results
+as insufficient evidence to expand. Review any increase in unsubscribes before rollout.
+
+To stop, unset the variable. This blocks new assignments and pending experimental sends at their
+next eligibility check. It cannot recall in-flight mail. Unassigned accounts resume ordinary
+S1 rules.
+
+For a code rollback, retain the optional ledger field and indexes. Keep the experiment-aware
+sender and scanner deployed until all runs have drained. An older sender can retry a saved
+sample payload after the switch is off. An older scanner can delete expired held assignments
+and change the denominator. Before reverting either component, verify in Convex that no S1
+rows with `s1Experiment` remain in `claimed` or `held` status and no send actions are in flight.
+With the experiment variable unset, scheduled scans close held assignments in batches and
+expire claims even during a global email pause or without a Resend key. Keep scanning enabled
+at the scheduler. Do not re-enable delivery to drain work. Verify ambiguous retries with
+Resend before interpreting missing acceptance records. Keep the report through the final readout.
+
+## First five minutes after signup (#12491)
+
+The first successful country or beat save in the Day 0 screen shows one sample WM Analyst question. The follow stays saved on exit. Only lifecycle treatment accounts with verified free access in their first five minutes qualify. Exclude trial history, pending checkouts and active Pro flows. The link selects monthly pricing without starting checkout.
+
+Compare the previous offer and the new one over matched UTC weekdays and hours after each deployment. Exclude rollout hours. Freeze the available baseline before launch. If it is shorter than a week, treat the comparison as exploratory. Keep the lifecycle holdout separate throughout.
+
+- Compare Umami `gate-hit` events with feature `lifecycle-d0-follow-pro` per 100 treatment accounts shown the Day 0 screen in the same period. This estimates renders. The new `lifecycle-d0-follow-pro-visible` counts once when at least half the pricing link enters a visible tab while still eligible. Historical viewport reach is unknown. Report `lifecycle-d0-follow-pro-click` separately. Missing analytics and different clocks prevent exact account matching.
+- For treatment enrollments in each window, count distinct accounts with a hosted session in the first 24 hours from enrollment using `checkoutSessionEvents.by_userId_occurredAt`. Include accounts that never followed. Wait a full day after the window closes. Separate plan-first, free-feature and unknown signup intent. Check for changes in signup mix and concurrent homepage changes.
+- Review at least 14 complete post-launch days and 100 treatment accounts per period. Allow seven additional days for first payments and net revenue per account. Report absolute differences with 95% intervals for account rates. Sparse outcomes or insufficient baseline mean inconclusive. A before/after difference alone cannot establish causality. Check saved follows per screen shown and save errors. Revert the UI for lost follows, blocked free exits or checkout interference. Keep production counts private.
+
+## Signed-out checkout experiment (#11507, #12491)
+
+The default is the existing chooser. Only a Pro web build with `VITE_CHECKOUT_AUTH_EXPERIMENT=on`
+enrolls signed-out visitors who select a known product. Desktop handoffs and signed-in
+buyers bypass enrollment. A visible page, analytics, writable storage and Web Locks
+are required for a new assignment. The browser keeps its independent 50/50 draw for
+14 days. An expired entry prevents re-enrollment. The signup arm opens Clerk sign-up
+directly with a highlighted sign-in link. Both paths preserve the same checkout intent.
+
+Deploy the optional Convex field and relay first. Before enabling production enrollment,
+verify both paths with test accounts, including the sign-in link, opt-out, cancellation,
+retry and entitlement delivery. Each enrolled modal gets a random return ID.
+Pro strips it from the URL and binds the attempt to the Clerk account in session
+storage only when the product and ID match. A stale or missing ID still resumes
+checkout without attribution. Only the matching account and product can retry with
+the arm until Pro receives a valid Dodo checkout URL or one hour after the original
+attempt, whichever comes first. The account ID stays out of the experiment payload.
+Pro clears the attempt and emits `checkout-handoff` before navigation. This event
+cannot confirm arrival at Dodo. If navigation stops, a retry starts without the tag.
+Verify a test provider payment against the ledger and a refund
+against the report. Leave enrollment off if attribution cannot be reconciled.
+
+- Count Umami `checkout-auth-assigned` once per newly assigned browser. Group
+  assignments and tagged chooser and form events by `authArm` and assignment
+  viewport `vw`. The initial signed-out `checkout-start` precedes enrollment
+  and has no arm. Separate chooser clicks from form opens, dismissals and open
+  failures. Use signed-in resumes and handoffs only as aggregate checks.
+  Delayed events also omit the arm because the account can change before delivery.
+  Standalone Pro cannot confirm the saved account preference before sending. The direct path
+  generates no chooser click. Do not use only people who finished authentication as the denominator.
+- Run internal `payments/checkoutSessionLog:checkoutAuthFunnel` with the same UTC
+  assignment interval [`sinceMs`, `untilMs`), fixed `asOfMs`, optional `vw`, `days` of 7
+  or 14, and null `cursor`. Follow `continueCursor` until `isDone` and sum pages.
+  Sum `skippedHistorySessions` across pages. It counts candidate sessions whose
+  first arm could not be established within 100 retained rows. Multiple sessions
+  can belong to one account. Any skips make coverage incomplete. Reconcile them
+  before deciding on rollout.
+  Wait for the entire interval to mature. Each account's first retained tagged hosted
+  checkout fixes its arm. Count first paid accounts per assigned browser. Compare
+  `netFirstChargeMinor` per assignment separately by currency, after refunds and lost
+  disputes through the cutoff. Exclude renewals and later charges. Report
+  `paidTimingUnknown` and `netUnknown` separately. Require provider currency evidence
+  for charges and partial refund amounts. A succeeded refund without a usable
+  amount leaves net unknown unless a full reversal is established. Reconcile against provider records
+  before interpreting net receipts as revenue.
+- Treat checkout labels as self-reported. Authentication identifies the account.
+  It cannot prove assignment or exposure. The endpoint accepts valid labels even
+  when browser enrollment is off. Restrict analysis to verified enrollment dates.
+  Cross-check arm counts and trends against assignment and form-open events by
+  day and viewport. Reconcile payments with provider records. Aggregate agreement
+  cannot verify individual assignments. Do not use the report alone for rollout.
+  If independent evidence cannot corroborate exposure, keep the result inconclusive.
+- These are estimates. Missing analytics, cross-device returns, account opt-outs and
+  switches without a hosted session can break coverage. Compare assignment balance,
+  resumes and logged sessions. Keep counts private. Mark unreliable joins inconclusive.
+- Use at least 14 complete UTC days and the #12491 planning floor of 4,700 per arm.
+  Recheck power with the observed browser baseline before launch. Require a positive
+  seven-day first-payment lift at the adjusted 97.5% confidence level without a net
+  revenue decline. Check again at 14 days. Small groups remain inconclusive.
+  Pause for wrong plans, duplicate charges, broken sign-in, Clerk open failures at
+  5%, a one percentage point checkout error increase or a 5% relative activation drop.
+
+Unset the flag and rebuild Pro to restore the chooser. Already open pages need a reload.
+Keep the optional field for the checkout log's 90-day retention. No changes to the
+homepage experiment, Day-0 holdout or lifecycle assignments are needed.
+
+## Homepage value preview experiment (ended 2026-12-30)
+
+From 2026-12-20 to 2026-12-30, half of eligible English homepage visitors saw a sample Pro workflow in a dialog in place of the direct pricing link (#12775). The result was inconclusive. It showed no measured gain, and homepage payments are too few to reach a decision in a reasonable time. All visitors now get the direct link to `/pro#pricing`.
+
+The homepage no longer assigns visitors, and new checkouts carry no homepage experiment field. Convex keeps the optional `welcomeExperiment` field and the `payments/checkoutSessionLog:welcomeExperimentFunnel` report until the last tagged checkout rows pass their 90-day retention. An analytics opt-out still clears an assignment saved in the browser.
 
 ## Referral attribution
 

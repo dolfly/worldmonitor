@@ -114,6 +114,7 @@ const SOURCE_DOMAIN_MATCHERS = [
 // Keep ambiguous structured providers explicit so a new unmatched provider
 // fails the build instead of silently becoming "geopolitics".
 const SOURCE_DOMAIN_OVERRIDES = new Map([
+  ['data.fieldmaps.io', 'geopolitics'],
   ['Publications Office of the European Union (Official Journal)', 'geopolitics'],
   ['IODA (Georgia Tech)', 'infrastructure'],
   ['interactives.cnas.org', 'technology'],
@@ -427,6 +428,7 @@ const SOURCE_NAME_OVERRIDES = new Map([
   ['services7.arcgis.com', 'ArcGIS'],
   ['services9.arcgis.com', 'ArcGIS'],
   ['stats.bis.org', 'Bank for International Settlements (BIS)'],
+  ['tgftp.nws.noaa.gov', 'India Meteorological Department'],
   ['tools.cdc.gov', 'U.S. Centers for Disease Control and Prevention'],
   ['travel.state.gov', 'U.S. Department of State'],
   ['ucdpapi.pcr.uu.se', 'Uppsala Conflict Data Program (UCDP)'],
@@ -487,6 +489,7 @@ const SOURCE_NAME_OVERRIDES = new Map([
   ['www.mnd.gov.tw', 'Taiwan Ministry of National Defense'],
   ['www.mod.go.jp', 'Japan Ministry of Defense'],
   ['www.ncei.noaa.gov', 'NOAA National Centers for Environmental Information'],
+  ['www.news24.com', 'News24'],
   ['www.newyorkfed.org', 'Federal Reserve Bank of New York'],
   ['www.opec.org', 'OPEC'],
   ['www.oref.org.il', 'Israel Home Front Command'],

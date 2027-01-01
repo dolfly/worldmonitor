@@ -180,8 +180,8 @@
       "ccfiSource": "Bursa de Navigație din Shanghai",
       "comtradeSource": "UN Comtrade, raportor 156",
       "sourceUnavailable": "Sursă indisponibilă",
-      "policyUnavailable": "Official policy and enforcement events are currently unavailable.",
-      "policyPartial": "{{count}} official agencies are temporarily degraded.",
+      "policyUnavailable": "Indisponibil",
+      "policyPartial": "Degradat: {{count}}",
       "status": {
         "loading": "Se încarcă",
         "available": "Disponibil",
@@ -689,7 +689,10 @@
       "searchAllIntel": "Caută în toate datele",
       "countryBrief": "Profil de țară",
       "oilEnergy": "Petrol și energie",
-      "popularSearches": "Căutări populare"
+      "popularSearches": "Căutări populare",
+      "historyUnavailable": "Istoricul titlurilor nu este disponibil. Celelalte rezultate rămân vizibile.",
+      "historyLimited": "Istoricul titlurilor este limitat la ultimele {{hours}} de ore.",
+      "noPartialMatches": "Nicio potrivire în rezultatele disponibile"
     },
     "signal": {
       "title": "DESCOPERIRE INFORMAȚII",
@@ -1008,7 +1011,8 @@
       "flowVsNormal": "~{{current}} mb/z ({{pct}}% din {{baseline}} mb/z normal)",
       "coverageTransits": "tranzite {{date}}",
       "coverageFlow": "flux {{date}}",
-      "coverageStatus": "stare {{date}}"
+      "coverageStatus": "stare {{date}}",
+      "noAisCoverage": "Nicio acoperire AIS"
     },
     "tradePolicy": {
       "tariffs": "Tarife vamale",
@@ -1710,7 +1714,9 @@
       "tonePositive": "Pozitiv",
       "overall": "General: {{tone}}",
       "signalTypesEvents": "{{types}} tipuri de semnale • {{events}} evenimente",
-      "newsSignals": "{{news}} știri • {{signals}} semnale",
+      "newsSignals_one": "{{news}} știri • {{count}} semnal",
+      "newsSignals_few": "{{news}} știri • {{count}} semnale",
+      "newsSignals_other": "{{news}} știri • {{count}} semnale",
       "sources_few": "{{count}} surse",
       "provenanceTitle": "Proveniență acoperire: câte articole ingerate și surse distincte din care a fost selectat acest rezumat",
       "compiledFrom": "Compilat din {{stories}} povești din {{sources}} surse",
@@ -2018,8 +2024,12 @@
       "none": "Nicio descoperire recentă",
       "monitoring": "MONITORIZARE",
       "scanning": "Se scanează pentru corelații și anomalii...",
-      "reviewRecommended": "{{count}} descoperiri de informații - se recomandă revizuire",
-      "count": "{{count}} descoperiri",
+      "reviewRecommended_one": "{{count}} descoperire de informații - se recomandă revizuire",
+      "reviewRecommended_few": "{{count}} descoperiri de informații - se recomandă revizuire",
+      "reviewRecommended_other": "{{count}} de descoperiri de informații - se recomandă revizuire",
+      "count_one": "{{count}} descoperire",
+      "count_few": "{{count}} descoperiri",
+      "count_other": "{{count}} descoperiri",
       "detected": "{{count}} DETECTAT",
       "critical": "{{count}} CRITICE",
       "highPriority": "{{count}} PRIORITATE MARE",
@@ -2245,7 +2255,10 @@
       "showMap": "Arată harta",
       "hideMap": "Ascunde harta",
       "clearTrails": "Șterge urmele",
-      "locate": "Arată locația mea"
+      "locate": "Arată locația mea",
+      "aisNotice": "Pozițiile navelor pot fi incomplete sau întârziate. Nu se folosește pentru navigație, siguranță sau conformitate.",
+      "aisNoCoverage": "Nicio acoperire AIS: {{names}}",
+      "aisCredits": "Date nave:"
     },
     "mapLocate": {
       "locating": "Se determină locația…",
@@ -4757,6 +4770,8 @@
   "common": {
     "loading": "Se încarcă...",
     "error": "Eroare",
+    "openFailed": "Nu s-a putut deschide. Verificați conexiunea și încercați din nou.",
+    "openFailedOther": "Nu s-a putut deschide.",
     "noData": "Nu există date disponibile",
     "noDataAvailable": "Nu există date disponibile",
     "retrying": "Se reîncercă...",
@@ -4950,6 +4965,11 @@
       "tabbedComparison": "Comparație cu file a evenimentelor de conflict după regiune"
     }
   },
+  "telegramReconnect": {
+    "label": "Notificări Telegram",
+    "message": "Notificările Telegram sunt puse în pauză. Confirmă conversația în setările de notificări.",
+    "action": "Reconectează Telegram"
+  },
   "connectivity": {
     "offlineCached": "Offline — afișare date cache din {{freshness}}.",
     "offlineUnavailable": "Offline — datele live sunt indisponibile în acest moment.",
@@ -4965,8 +4985,8 @@
     "features": {
       "orefSirens1": "Alerte în timp real pentru rachete și rachete Israel",
       "orefSirens2": "Hartă zonelor de sirenă cu clasificare amenințărilor",
-      "xIntel1": "Curated public news accounts on X",
-      "xIntel2": "API-fresh posts with official permalinks",
+      "xIntel1": "Conturi de știri selectate de pe X",
+      "xIntel2": "Postări și linkuri permanente recente prin API",
       "ukraineSirens1": "Alerte de raid aerian per-județ din Ucraina în timp real",
       "ukraineSirens2": "Feed Kyiv conștient de DST cu garduri anti-stare-veche și anti-upstream-înghețat"
     }
@@ -5028,7 +5048,7 @@
     "newTabOptionsHint": "Filele pe care le ai deja nu se schimbă.",
     "useThisTabPanels": "Folosiți panourile acestei file",
     "useDefaultPanels": "Folosiți panourile implicite",
-    "newTabPanelsNotSaved": "Nu s-a putut salva. Acest browser blochează stocarea pentru site.",
+    "newTabPanelsNotSaved": "Nu s-a putut salva. Permiteți datele site-ului pentru acest site sau eliberați spațiul de stocare al browserului, apoi încercați din nou.",
     "team": "Echipă",
     "teamDashboards": "Dashboard-uri de echipă"
   },
@@ -5078,7 +5098,8 @@
     "resilienceMissing": "Reziliență indisponibilă",
     "noEvents": "Nu au fost capturate titluri selectate pentru această dată. Acest lucru nu dovedește absența evenimentelor.",
     "unlock90": "Deblocați 90 de zile cu Pro",
-    "unlock365": "Deblocați 365 de zile cu un plan API"
+    "unlock365": "Deblocați 365 de zile cu un plan API",
+    "snapshotNoteWithTime": "Instantaneu zilnic ({{time}} UTC) · Indicele de Instabilitate în timp real de mai sus se actualizează pe parcursul zilei."
   },
   "layerExplanation": {
     "labels": {
@@ -5516,7 +5537,7 @@
     "cancel": "Anulează",
     "saved": "Această filă este focalizată pe {{countries}}.",
     "cleared": "Focus șters. Această filă afișează întreaga lume.",
-    "notSaved": "Nu s-a putut salva. Browserul tău blochează stocarea site-ului.",
+    "notSaved": "Nu s-a putut salva. Permiteți datele site-ului pentru acest site sau eliberați spațiul de stocare al browserului, apoi încercați din nou.",
     "plusNeighbours_one": "+ {{count}} vecin",
     "plusNeighbours_few": "+ {{count}} vecini",
     "plusNeighbours_other": "+ {{count}} vecini",
@@ -6344,5 +6365,10 @@
       "loadFailed": "Încărcarea a eșuat",
       "saveFailed": "Nu am putut salva. Încearcă din nou."
     }
+  },
+  "emailReconnect": {
+    "label": "Notificări prin e-mail",
+    "message": "Notificările prin e-mail sunt puse în pauză. Conectează e-mailul tău în setările de notificări.",
+    "action": "Reconectează e-mailul"
   }
 }

@@ -8,6 +8,7 @@ import { openExternalUrl } from '@/services/external-navigation';
 import { normalizeExclusiveChoropleths } from '@/components/exclusive-choropleths';
 import type { AppContext } from '@/app/app-context';
 import type { LoadAllDataTrigger } from '@/app/viewport-hydration-ledger';
+import { loadLivePanels, saveLivePanels } from '@/app/live-layout';
 import { applyVisibleMapDimension } from '@/app/map-dimension-control';
 import { localizeShellMeta } from '@/app/shell-meta';
 import {
@@ -293,7 +294,7 @@ import {
   reserveD0Prompt,
   type D0PromptReservation,
 } from '@/services/onboarding-prompt';
-import { getClerkToken, isClerkAuthEnabled, isClerkReady, openSignIn } from '@/services/clerk';
+import { getClerkToken, isClerkAuthEnabled, isClerkReady, openSignIn, registerDashboardReloadGuard } from '@/services/clerk';
 import { getLastViewedCountry } from '@/services/soft-wall';
 import { followBeatWithRetry, followCountryWithRetry } from '@/app/soft-wall-controller';
 import type { BeatId } from '../shared/beats';
@@ -310,11 +311,13 @@ import {
   installFollowedCountriesAuthListener,
 } from '@/services/followed-countries';
 import {
+  canResumeCheckoutAfterReload,
   capturePendingCheckoutIntentFromUrl,
   initCheckoutWatchers,
   loadPendingCheckoutIntent,
 } from '@/services/checkout-boot-state';
 import { CheckoutLoadRetryController } from '@/app/checkout-load-retry';
+import { mountChannelReconnectNotice } from '@/app/channel-reconnect-notice';
 import {
   clearStoredAnonIdentity,
   getFreshStoredAnonClaimToken,
@@ -394,7 +397,9 @@ export class App {
     openSettings: () => this.state.unifiedSettings?.open(),
     openSignIn: () => this.state.authModal?.open(),
   });
+  private removeDashboardReloadGuard?: () => void;
   private unsubAccountSettingsIntent: (() => void) | null = null;
+  private disposeReconnectNotice: (() => void) | null = null;
 
   private readonly digestTrialIntent = createDigestTrialIntent({
     getAuth: () => {
@@ -591,6 +596,7 @@ export class App {
     // pass. A scroll only needs data for panels entering range for the first
     // time; re-running loaded panels re-fetched their data on every frame.
     if (event?.type === 'resize') this.visiblePanelPrimeFullPass = true;
+    else this.panelLayout.updatePanelLookahead(true);
     if (this.visiblePanelPrimeRaf !== null) return;
     this.visiblePanelPrimeRaf = window.requestAnimationFrame(() => {
       this.visiblePanelPrimeRaf = null;
@@ -607,6 +613,7 @@ export class App {
   };
   private readonly handleConnectivityChange = (): void => {
     this.updateConnectivityUi();
+    this.panelLayout.updatePanelLookahead();
   };
   private readonly handleI18nResourcesLoaded = (ev: Event): void => {
     const language = (ev as CustomEvent<I18nResourcesLoadedDetail>).detail?.language;
@@ -659,6 +666,20 @@ export class App {
     }
   };
 
+  /** Another window saved a list this one keeps in memory and would otherwise write back over it. */
+  private readonly handleSharedPreferenceStorage = (ev: Pick<StorageEvent, 'key' | 'newValue'>): void => {
+    if (!ev.newValue) return;
+    if (ev.key === STORAGE_KEYS.monitors) {
+      const monitorPanel = this.state.panels['monitors'] as MonitorPanel | undefined;
+      if (monitorPanel?.hasUnsavedChanges()) return;
+      this.applyCloudSyncedPrefsToRuntime([ev.key]);
+      return;
+    }
+    if (ev.key === STORAGE_KEYS.disabledFeeds) {
+      this.applyCloudSyncedPrefsToRuntime([ev.key]);
+    }
+  };
+
   private applyCloudSyncedPrefsToRuntime(keys: readonly string[], cloudSyncVersion?: number): void {
     if (keys.length === 0) return;
 
@@ -703,6 +724,11 @@ export class App {
       this.state.panelSettings = loadFromStorage<Record<string, PanelConfig>>(
         STORAGE_KEYS.panels,
         this.state.panelSettings,
+      );
+      // The account's layout replaced whatever tab the live keys held, and this window now shows it.
+      this.state.liveLayout?.claimApplied(
+        keySet.has(this.state.PANEL_ORDER_KEY),
+        keySet.has(`${this.state.PANEL_ORDER_KEY}-bottom-set`),
       );
       // Reconcile the freshly applied snapshot against the current
       // entitlement: a cloud blob written while the tier was unknown can carry
@@ -1684,7 +1710,7 @@ export class App {
           const current = loadDisabledFeedList([]);
           const migrated = migrateRegionalFeedRolloutDefaultsV5(
             { [STORAGE_KEYS.disabledFeeds]: JSON.stringify(current) },
-            buildRegionalFeedRolloutMigrationTargets(FREE_MAX_SOURCES, userLang),
+            buildRegionalFeedRolloutMigrationTargets(FREE_MAX_SOURCES, userLang, new Set(current)),
           );
           const updated = JSON.parse(migrated[STORAGE_KEYS.disabledFeeds] as string) as string[];
           if (JSON.stringify(updated) !== JSON.stringify(current)) {
@@ -2654,10 +2680,12 @@ export class App {
     // the first await so a failed init unregisters those tools through destroy().
     this.webMcpController = webMcpController;
 
-    // Take a Business seat invite out of the URL before the map URL sync
-    // rewrites the query string. The accept hook in the auth subscription
-    // reads it from here, including after a sign-up that happens later.
+    // Take URL intents out of the address bar before async boot or map URL
+    // sync rewrites the query string, and before hosted sign-in recovery can
+    // navigate away from this document.
     captureBusinessInviteFromUrl();
+    this.accountSettingsIntent.capture();
+    this.digestTrialIntent.capture();
 
     // Self-hosted installs: ask the sidecar for the desktop-key verdict. Never
     // awaited; a no-op on worldmonitor.app and in the desktop app.
@@ -2882,6 +2910,7 @@ export class App {
     installSignUpResume(createSignUpResumeOverlay());
     installCloudPrefsSync(SITE_VARIANT);
     window.addEventListener(CLOUD_PREFS_APPLIED_EVENT, this.handleCloudPrefsApplied);
+    window.addEventListener('storage', this.handleSharedPreferenceStorage);
     window.addEventListener(
       CLOUD_PREFS_SIGN_IN_TERMINAL_EVENT,
       this.handleCloudPrefsSignInTerminal,
@@ -3127,6 +3156,7 @@ export class App {
                 }),
               );
               assertAccountStillCurrent(userId, operation);
+              this.panelLayout.reloadTeamDashboards();
               showToast(isEnterpriseInvite ? 'You have joined the Enterprise account' : 'Pro seat activated');
             } catch (err) {
               const kind = businessInviteErrorKind(err);
@@ -3284,6 +3314,9 @@ export class App {
     // Correlation engine is constructed lazily at its post-loadAllData run site
     // (Phase 6 below) so its bytes + adapters stay off the eager boot graph (#4486).
     this.eventHandlers.setupUnifiedSettings();
+    this.disposeReconnectNotice = mountChannelReconnectNotice(this.state.container, () => {
+      void this.state.unifiedSettings?.open('notifications');
+    });
     this.eventHandlers.setupAuthWidget();
     // Capture any ?ref= / ?wm_referral= from the URL into localStorage
     // and strip from the visible URL. Runs BEFORE the pending-checkout
@@ -3312,6 +3345,13 @@ export class App {
     if (captureBillingPortalIntentFromUrl()) {
       void this.resumeBillingPortal(true);
     }
+    // Register the hosted sign-in reload guard only after all URL intents and
+    // checkout watchers are in place, so an early redirect cannot strip params.
+    this.removeDashboardReloadGuard = registerDashboardReloadGuard(() =>
+      this.accountSettingsIntent.canResumeAfterReload()
+      && this.digestTrialIntent.canResumeAfterReload()
+      && canResumeCheckoutAfterReload(),
+    );
 
     // Phase 4: MapLayerHandlers, CountryIntel. SearchManager is lazy-loaded
     // on first CMD+K/search-button open so its modal catalog stays off startup.
@@ -3335,7 +3375,6 @@ export class App {
     // ?settings=account, or an intent stored before a sign-in redirect. It
     // waits for the session (Clerk loads on idle), so act on every auth
     // emission until it opens.
-    this.accountSettingsIntent.capture();
     if (this.accountSettingsIntent.isPending()) {
       this.unsubAccountSettingsIntent = subscribeAuthState(() => {
         if (this.accountSettingsIntent.resume() !== 'opened') return;
@@ -3346,7 +3385,6 @@ export class App {
         });
       });
     }
-    this.digestTrialIntent.capture();
     if (this.digestTrialIntent.isPending()) {
       this.digestTrialD0Reservation = reserveD0Prompt();
       this.unsubDigestTrialIntent = subscribeAuthState(() => {
@@ -3642,7 +3680,7 @@ export class App {
    * pre-date the `proGated` marker, so they need the sweep).
    */
   private restoreProGatedPanelsForTier(cloudSyncVersion?: number): boolean {
-    const panelSettings = loadFromStorage<Record<string, PanelConfig>>(STORAGE_KEYS.panels, {});
+    const panelSettings = loadLivePanels(this.state);
     let restored = restoreProGatedPanels(panelSettings);
 
     // ── One-time recovery for pre-`proGated` damage ───────────────────
@@ -3709,7 +3747,7 @@ export class App {
 
     if (!panelGateStateChanged(panelSettings, restored)) return false;
 
-    saveToStorage(STORAGE_KEYS.panels, restored);
+    saveLivePanels(this.state, restored);
     this.state.panelSettings = restored;
     this.panelLayout.applyPanelSettings();
     this.state.unifiedSettings?.refreshPanelToggles();
@@ -3931,7 +3969,7 @@ export class App {
     // the dashboard-tab add/switch/load paths stay in lockstep (same cw-* and
     // count rules). isPro is false here — the isProUser() early-return above
     // already short-circuited pro users.
-    let panelSettings = loadFromStorage<Record<string, PanelConfig>>(STORAGE_KEYS.panels, {});
+    let panelSettings = loadLivePanels(this.state);
     let panelsChanged = false;
     try {
       if (!localStorage.getItem(FREE_MAP_PANEL_ACCESS_KEY)) {
@@ -3953,7 +3991,7 @@ export class App {
       }
     }
     if (panelsChanged) {
-      saveToStorage(STORAGE_KEYS.panels, clampedPanels);
+      saveLivePanels(this.state, clampedPanels);
       this.state.panelSettings = clampedPanels;
       // Auth and entitlement callbacks can reach this path after the layout
       // has mounted. Persisting the clamp is not enough in that case: remove
@@ -4003,6 +4041,7 @@ export class App {
     window.removeEventListener(I18N_RESOURCES_LOADED_EVENT, this.handleI18nResourcesLoaded);
     window.removeEventListener(WM_FOLLOWED_COUNTRIES_CAP_DROP, this.handleFollowedCountriesCapDrop);
     window.removeEventListener(CLOUD_PREFS_APPLIED_EVENT, this.handleCloudPrefsApplied);
+    window.removeEventListener('storage', this.handleSharedPreferenceStorage);
     window.removeEventListener(
       CLOUD_PREFS_SIGN_IN_TERMINAL_EVENT,
       this.handleCloudPrefsSignInTerminal,
@@ -4036,7 +4075,10 @@ export class App {
       // Clean up subscriptions, map, AIS, and breaking news
       this.unsubAiFlow?.();
       this.unsubFreeTier?.();
+      this.removeDashboardReloadGuard?.();
+      this.removeDashboardReloadGuard = undefined;
       this.unsubAccountSettingsIntent?.();
+      this.disposeReconnectNotice?.();
       this.unsubDigestTrialIntent?.();
       this.unsubDigestTrialIntent = null;
       this.digestTrialD0Reservation?.release();

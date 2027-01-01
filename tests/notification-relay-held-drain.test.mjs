@@ -19,6 +19,7 @@ process.env.CONVEX_URL ??= 'https://stub.convex.cloud';
 process.env.CONVEX_NOTIFICATION_RELAY_SECRET ??= 'stub-secret';
 process.env.TELEGRAM_BOT_TOKEN ??= 'stub-bot-token';
 process.env.RESEND_API_KEY ??= 're_stub_key';
+process.env.QUIET_HOURS_BATCH_ENABLED = '1';
 
 const resendSent = [];
 const originalLoad = Module._load;
@@ -65,7 +66,7 @@ const titleOf = (n) => reservoirEvent(n).payload.title;
 
 /** Runs one drain. `failTelegramSend` lists 1-based send numbers that Telegram rejects. */
 /** `lremFails(raw)` answers 'status' (the command errors), 'throw' (its request rejects), 'body-timeout' (its body read times out), 'bad-json' (its body is not JSON), 'short' (its response lacks a result), 'non-numeric' (its result is not a count) or 'http' (its request is non-OK). */
-async function drain(held, { failTelegramSend = [], throwTelegramSend = [], onTelegramSend = null, lremFails = null, logs = null, removals = null, entitlement = 1 } = {}) {
+async function drain(held, { failTelegramSend = [], throwTelegramSend = [], unconfirmed = false, onTelegramSend = null, lremFails = null, logs = null, removals = null, entitlement = 1 } = {}) {
   const sent = [];
   const silence = [console.log, console.warn, console.error];
   console.log = console.warn = console.error = (...args) => { logs?.push(args.join(' ')); };
@@ -97,7 +98,8 @@ async function drain(held, { failTelegramSend = [], throwTelegramSend = [], onTe
       // The real Bot API refuses text over 4096 characters, and nothing is delivered then.
       if ((body?.text ?? '').length > 4096) return { status: 400, ok: false, json: async () => ({ description: 'Bad Request: message is too long' }) };
       sent.push(body?.text ?? '');
-      return { status: 200, ok: true, json: async () => ({ ok: true }) };
+      if (unconfirmed) return new Response('<html>');
+      return { status: 200, ok: true, json: async () => ({ ok: true, result: { message_id: 1 } }) };
     }
     if (path.startsWith('/RPUSH/')) { held.push(decodeURIComponent(path.split('/')[3])); return { ok: true, json: async () => ({ result: held.length }) }; }
     if (path.startsWith('/LLEN/')) return { ok: true, json: async () => ({ result: held.length }) };
@@ -133,7 +135,41 @@ async function drain(held, { failTelegramSend = [], throwTelegramSend = [], onTe
 }
 const safeJson = (text) => { try { return JSON.parse(text); } catch { return null; } };
 const asHeld = (events) => events.map((e) => JSON.stringify(e));
+
+it('retires an uncertain Telegram part without logging a confirmed delivery', async () => {
+  const held = asHeld(heldEvents(2));
+  const logs = [];
+  await drain(held, { unconfirmed: true, logs });
+  assert.deepEqual(held, []);
+  assert.ok(logs.some(line => line.includes('delivery uncertain for 2')));
+  assert.ok(!logs.some(line => line.includes('delivered 2')));
+});
 const countOf = (texts, title) => texts.filter((t) => t.includes(title)).length;
+
+it('only the scheduled drain requests batch rules and still filters an older server response in local time', async (t) => {
+  t.mock.method(Date, 'now', () => Date.parse('2026-01-01T20:00:00Z'));
+  const rule = { quietHoursEnabled: true, quietHoursOverride: 'batch_on_wake', variant: 'tech' };
+  const requests = [];
+  globalThis.fetch = async (url) => {
+    const { pathname, search } = new URL(url);
+    requests.push(decodeURIComponent(pathname + search));
+    if (pathname === '/relay/enabled-rules') return Response.json([
+      { ...rule, userId: 'off', quietHoursEnabled: false, channels: ['telegram'] },
+      { ...rule, userId: 'other', quietHoursOverride: 'critical_only' },
+      { ...rule, userId: 'asleep', quietHoursTimezone: 'Asia/Dubai' },
+      { ...rule, userId: 'awake', quietHoursTimezone: 'UTC' },
+    ]);
+    return Response.json({ result: 0 });
+  };
+  await relay.drainBatchOnWake();
+  await relay.processEvent({ eventType: 'flush_quiet_held', userId: 'off', variant: 'tech' });
+  assert.deepEqual(requests, [
+    '/relay/enabled-rules?enabled=true&mode=batch_on_wake',
+    '/LLEN/digest:quiet-held:awake:tech',
+    '/relay/enabled-rules?enabled=true',
+    '/LLEN/digest:quiet-held:off:tech',
+  ]);
+});
 
 describe('quiet-hours drain with a long held batch', () => {
   it('splits 60 held reservoir alerts into Telegram messages of at most 4096 characters and delivers every alert once', async () => {

@@ -686,7 +686,10 @@
       "searchAllIntel": "Alle Daten durchsuchen",
       "countryBrief": "Länderübersicht",
       "oilEnergy": "Öl und Energie",
-      "popularSearches": "Beliebte Suchanfragen"
+      "popularSearches": "Beliebte Suchanfragen",
+      "historyUnavailable": "Der Schlagzeilenverlauf ist nicht verfügbar. Andere Ergebnisse bleiben sichtbar.",
+      "historyLimited": "Der Schlagzeilenverlauf ist auf die letzten {{hours}} Stunden begrenzt.",
+      "noPartialMatches": "Keine Treffer in den verfügbaren Ergebnissen"
     },
     "signal": {
       "title": "NACHRICHTENDIENSTLICHE ERKENNTNIS",
@@ -992,7 +995,8 @@
       "flowVsNormal": "~{{current}} Mio. Fass/Tag ({{pct}}% des Normalwerts von {{baseline}} Mio. Fass/Tag)",
       "coverageTransits": "Transite {{date}}",
       "coverageFlow": "Fluss {{date}}",
-      "coverageStatus": "Status {{date}}"
+      "coverageStatus": "Status {{date}}",
+      "noAisCoverage": "Keine AIS-Abdeckung"
     },
     "tradePolicy": {
       "tariffs": "Zölle",
@@ -1712,8 +1716,10 @@
       "none": "Keine aktuellen Aufklärungserkenntnisse",
       "monitoring": "ÜBERWACHUNG",
       "scanning": "Suche nach Korrelationen und Anomalien...",
-      "reviewRecommended": "{{count}} Aufklärungserkenntnisse – Überprüfung empfohlen",
-      "count": "{{count}} Aufklärungserkenntnis",
+      "reviewRecommended_one": "{{count}} Aufklärungserkenntnis – Überprüfung empfohlen",
+      "reviewRecommended_other": "{{count}} Aufklärungserkenntnisse – Überprüfung empfohlen",
+      "count_one": "{{count}} Aufklärungserkenntnis",
+      "count_other": "{{count}} Aufklärungserkenntnisse",
       "detected": "{{count}} ERKANNT",
       "critical": "{{count}} KRITISCH",
       "highPriority": "{{count}} HOHE PRIORITÄT",
@@ -2056,7 +2062,8 @@
       "tonePositive": "Positiv",
       "overall": "Gesamt: {{tone}}",
       "signalTypesEvents": "{{types}} Signaltypen • {{events}} Ereignisse",
-      "newsSignals": "{{news}} Nachrichten • {{signals}} Signale",
+      "newsSignals_one": "{{news}} Nachrichten • {{count}} Signal",
+      "newsSignals_other": "{{news}} Nachrichten • {{count}} Signale",
       "provenanceTitle": "Herkunft der Berichterstattung: Anzahl der erfassten Meldungen und unterschiedlichen Quellen, aus denen dieser Lagebericht ausgewählt wurde",
       "compiledFrom": "Zusammengestellt aus {{stories}} Meldungen aus {{sources}} Quellen",
       "briefFreshness": "Generiert vor {{minutes}}m · neueste Quelle {{hours}}h alt",
@@ -2211,7 +2218,10 @@
       "showMap": "Karte anzeigen",
       "hideMap": "Karte ausblenden",
       "clearTrails": "Spuren löschen",
-      "locate": "Meinen Standort anzeigen"
+      "locate": "Meinen Standort anzeigen",
+      "aisNotice": "Schiffspositionen können unvollständig oder verzögert sein. Nicht für Navigation, Sicherheit oder Compliance geeignet.",
+      "aisNoCoverage": "Keine AIS-Abdeckung: {{names}}",
+      "aisCredits": "Schiffsdaten:"
     },
     "mapLocate": {
       "locating": "Standort wird ermittelt…",
@@ -4727,6 +4737,8 @@
   "common": {
     "loading": "Laden...",
     "error": "Fehler",
+    "openFailed": "Das konnte nicht geöffnet werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+    "openFailedOther": "Das konnte nicht geöffnet werden.",
     "noData": "Keine Daten verfügbar",
     "retrying": "Wird wiederholt...",
     "failedToLoad": "Vorübergehend nicht verfügbar – wird wiederholt",
@@ -4920,6 +4932,11 @@
       "tabbedComparison": "Tabbasierte Vergleich von Konfliktereignissen nach Region"
     }
   },
+  "telegramReconnect": {
+    "label": "Telegram-Benachrichtigungen",
+    "message": "Telegram-Benachrichtigungen sind pausiert. Bestätigen Sie Ihren Chat in den Benachrichtigungseinstellungen.",
+    "action": "Telegram erneut verbinden"
+  },
   "connectivity": {
     "offlineCached": "Offline – gecacherte Daten von {{freshness}} werden angezeigt.",
     "offlineUnavailable": "Offline – Live-Daten sind derzeit nicht verfügbar.",
@@ -4998,7 +5015,7 @@
     "newTabOptionsHint": "Bereits vorhandene Tabs ändern sich nicht.",
     "useThisTabPanels": "Panels dieses Tabs verwenden",
     "useDefaultPanels": "Standard-Panels verwenden",
-    "newTabPanelsNotSaved": "Speichern fehlgeschlagen. Dieser Browser blockiert Website-Speicherung.",
+    "newTabPanelsNotSaved": "Speichern fehlgeschlagen. Erlauben Sie Websitedaten für diese Website oder geben Sie Browserspeicher frei und versuchen Sie es dann erneut.",
     "team": "Team",
     "teamDashboards": "Team-Dashboards"
   },
@@ -5048,7 +5065,8 @@
     "resilienceMissing": "Resilienz nicht verfügbar",
     "noEvents": "Für dieses Datum wurden keine ausgewählten Schlagzeilen erfasst. Das beweist nicht, dass keine Ereignisse stattfanden.",
     "unlock90": "90 Tage mit Pro freischalten",
-    "unlock365": "365 Tage mit einem API-Tarif freischalten"
+    "unlock365": "365 Tage mit einem API-Tarif freischalten",
+    "snapshotNoteWithTime": "Tages-Snapshot ({{time}} UTC) · der aktuelle Instabilitätsindex oben wird untertägig aktualisiert."
   },
   "layerExplanation": {
     "labels": {
@@ -5486,7 +5504,7 @@
     "cancel": "Abbrechen",
     "saved": "Dieser Tab ist auf {{countries}} fokussiert.",
     "cleared": "Fokus gelöscht. Dieser Tab zeigt die ganze Welt.",
-    "notSaved": "Konnte nicht gespeichert werden. Dieser Browser blockiert die Webspeicherung.",
+    "notSaved": "Speichern fehlgeschlagen. Erlauben Sie Websitedaten für diese Website oder geben Sie Browserspeicher frei und versuchen Sie es dann erneut.",
     "plusNeighbours_one": "+ {{count}} Nachbarland",
     "plusNeighbours_other": "+ {{count}} Nachbarländer",
     "filter": {
@@ -6300,5 +6318,10 @@
       "loadFailed": "Fehler beim Laden",
       "saveFailed": "Das konnte nicht gespeichert werden. Versuche es nochmal."
     }
+  },
+  "emailReconnect": {
+    "label": "E-Mail-Benachrichtigungen",
+    "message": "E-Mail-Benachrichtigungen sind pausiert. Verknüpfen Sie Ihre Konto-E-Mail in den Benachrichtigungseinstellungen.",
+    "action": "E-Mail erneut verbinden"
   }
 }

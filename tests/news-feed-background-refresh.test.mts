@@ -15,12 +15,13 @@ import { __resetKeyPrefixCacheForTests, getCachedJson } from '../server/_shared/
 import { runWithUsageScope } from '../server/_shared/usage';
 import { DigestLifecycle } from '../server/worldmonitor/news/v1/digest-lifecycle';
 import { FeedReadMetrics } from '../server/worldmonitor/news/v1/_feed-read-metrics';
+import { RSS_BROWSER_UA } from '../api/_rss-fetch-headers.js';
 import { createRedisFetch, type FakeRedisState } from './helpers/fake-upstash-redis.mts';
 
 const FEED = { name: 'Reuters World', url: 'https://feeds.example.org/world.xml' };
 const VARIANT = 'full';
 const KEY = rssFeedCacheKey(VARIANT, FEED.url);
-const envKeys = ['RSS_FEED_COMPRESSION', 'UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN', 'VERCEL_ENV', 'LOCAL_API_MODE', 'WS_RELAY_URL'] as const;
+const envKeys = ['RSS_FEED_COMPRESSION', 'RSS_FEED_COUNTRY_COMPRESSION', 'UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN', 'VERCEL_ENV', 'LOCAL_API_MODE', 'WS_RELAY_URL'] as const;
 const oldEnv = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
 const originalFetch = globalThis.fetch;
 
@@ -63,6 +64,7 @@ beforeEach(() => {
   process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example';
   process.env.UPSTASH_REDIS_REST_TOKEN = 'token';
   delete process.env.RSS_FEED_COMPRESSION;
+  delete process.env.RSS_FEED_COUNTRY_COMPRESSION;
   delete process.env.VERCEL_ENV;
   delete process.env.LOCAL_API_MODE;
   delete process.env.WS_RELAY_URL;
@@ -151,6 +153,61 @@ describe('digest feed read measurements', () => {
 });
 
 describe('feed cache background refresh', () => {
+  it('fetches a feed as the same browser the daily feed validation uses', async () => {
+    install(({ headers }) => headers.get('user-agent') === RSS_BROWSER_UA
+      ? new Response(rss(['Story']))
+      : new Response('refused', { status: 502 }));
+    const result = await fetchAndParseRss(FEED, VARIANT, AbortSignal.timeout(1000));
+    assert.equal(result.items[0]?.title, 'Story');
+  });
+
+  it('sends a host that refuses browsers the headers the relay sends it', async () => {
+    const feed = { name: 'Newsroom', url: 'https://newsroom.co.nz/feed/' };
+    install(({ headers }) => /Chrome/.test(headers.get('user-agent') ?? '')
+      ? new Response('<html>Checking your browser...</html>', { status: 403 })
+      : new Response(rss(['Story'])), feed);
+    const result = await fetchAndParseRss(feed, VARIANT, AbortSignal.timeout(1000));
+    assert.equal(result.items[0]?.title, 'Story');
+  });
+
+  it('reads a BOM-less UTF-16 feed when only the relay can reach it', async () => {
+    install(() => new Response(null, { status: 403 }));
+    process.env.WS_RELAY_URL = 'https://relay.example';
+    const origin = globalThis.fetch;
+    const title = 'Tin tức Việt Nam';
+    globalThis.fetch = (input, init) => String(input).startsWith('https://relay.example/')
+      ? Promise.resolve(new Response(Buffer.from(rss([title]), 'utf16le'), {
+        headers: { 'content-type': 'application/xml; charset=utf-16' },
+      }))
+      : origin(input, init);
+
+    const result = await fetchAndParseRss(FEED, VARIANT, AbortSignal.timeout(1000));
+    assert.equal(result.items[0]?.title, title);
+  });
+
+  it('reads UTF-8 that is mislabelled as ISO-8859-1, and still honors a correct legacy label', async () => {
+    const title = 'à l’Alzheimer’s';
+    for (const [bytes, charset] of [
+      [Buffer.from(rss([title])), 'ISO-8859-1'],
+      [Buffer.from(rss([title]).replaceAll('’', '\x92'), 'latin1'), 'windows-1252'],
+    ] as const) {
+      const feed = () => new Response(bytes, { headers: { 'content-type': `application/xml; charset=${charset}` } });
+      install(feed);
+      const direct = await fetchAndParseRss(FEED, VARIANT, AbortSignal.timeout(1000));
+      assert.equal(direct.items[0]?.title, title, `direct ${charset}`);
+
+      install(() => new Response(null, { status: 403 }));
+      process.env.WS_RELAY_URL = 'https://relay.example';
+      const origin = globalThis.fetch;
+      globalThis.fetch = (input, init) => String(input).startsWith('https://relay.example/')
+        ? Promise.resolve(feed())
+        : origin(input, init);
+      const relayed = await fetchAndParseRss(FEED, VARIANT, AbortSignal.timeout(1000));
+      assert.equal(relayed.items[0]?.title, title, `relay ${charset}`);
+      delete process.env.WS_RELAY_URL;
+    }
+  });
+
   it('cancels unread direct and relay error bodies without waiting for cleanup', async () => {
     const cancelled: string[] = [];
     const unavailable = (leg: string) => new Response(new ReadableStream<Uint8Array>({
@@ -174,7 +231,7 @@ describe('feed cache background refresh', () => {
 
   it('reads mixed entries, joins country rows and renews compressed parses across rollback', async () => {
     process.env.RSS_FEED_COMPRESSION = '1';
-    const titles = Array.from({ length: 8 }, (_, i) => `Économie mondiale – 東京 ${i}`);
+    const titles = Array.from({ length: 16 }, (_, i) => `Économie mondiale – 東京 ${i}`);
     install(({ headers }) => headers.has('if-none-match')
       ? new Response(null, { status: 304 })
       : new Response(rss(titles), { headers: { etag: '"v1"' } }));
@@ -183,6 +240,7 @@ describe('feed cache background refresh', () => {
     assert.ok(packed.rssGzipV1);
     assert.equal(packed.parsedAt, fresh.parsedAt);
     const country = rssFeedCountryCacheKey(VARIANT, FEED.url);
+    assert.ok(JSON.parse(redis.redis.get(country)!).items, 'feed compression alone leaves the pool plain');
     const plain = await parsed(['Another feed']);
     redis.redis.set(KEY + '2', JSON.stringify(plain));
     redis.redis.set(KEY + '3', JSON.stringify({ ...packed, rssGzipV1: 'broken' }));
@@ -204,6 +262,33 @@ describe('feed cache background refresh', () => {
     assert.equal(await refreshFeedCache(FEED, VARIANT, cached), 'not-modified');
     assert.deepEqual(cachedEntry().items, entry.items);
     assert.equal(upstreamCalls[2]?.get('if-none-match'), '"v1"');
+  });
+
+  it('reads an independently compressed country pool after rollback and a 304', async () => {
+    process.env.RSS_FEED_COUNTRY_COMPRESSION = '1';
+    const titles = Array.from({ length: 16 }, (_, i) => `Économie mondiale – 東京 ${i}`);
+    install(({ headers }) => headers.has('if-none-match')
+      ? new Response(null, { status: 304 })
+      : new Response(rss(titles), { headers: { etag: '"v1"' } }));
+    const fresh = await fetchAndParseRss(FEED, VARIANT, AbortSignal.timeout(1000));
+    const country = rssFeedCountryCacheKey(VARIANT, FEED.url);
+    const stored = redis.redis.get(country)!;
+    const packed = JSON.parse(stored);
+    assert.ok(packed.rssGzipV1);
+    assert.equal(packed.parsedAt, fresh.parsedAt);
+    assert.deepEqual(cachedEntry().items, fresh.items);
+
+    delete process.env.RSS_FEED_COUNTRY_COMPRESSION;
+    assert.equal(await refreshFeedCache(FEED, VARIANT, fresh), 'not-modified');
+    assert.equal(redis.redis.get(country), stored);
+    const batch = await readFeedBatch([KEY, country]);
+    const entry = batch.get(KEY) as ParseResult;
+    assert.deepEqual(feedRowsWithCountryItems(entry, batch.get(country)).map(row => (row as { title: string }).title), titles);
+
+    redis.redis.set(country, JSON.stringify({ ...packed, rssGzipV1: 'broken' }));
+    const damaged = await readFeedBatch([KEY, country]);
+    assert.equal(damaged.has(country), false);
+    assert.deepEqual(damaged.get(KEY), entry);
   });
 
   it('throttles upstream failures after rejecting a corrupt compressed entry', async () => {
@@ -501,6 +586,35 @@ describe('feed cache background refresh', () => {
 });
 
 describe('deadline-aborted fetches', () => {
+  it('cancels a stalled reader once without aborting the transport underneath it', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    install(() => new Response(null, { status: 503 }));
+    const origin = globalThis.fetch;
+    const stopped: string[] = [];
+    globalThis.fetch = async (input, init) => {
+      if (String(input) !== FEED.url) return origin(input, init);
+      return new Response(new ReadableStream<Uint8Array>({
+        start(body) {
+          body.enqueue(new TextEncoder().encode(rss(['Partial story'])));
+          // A fetch abort errors a pending read before a later reader.cancel can close it.
+          init?.signal?.addEventListener('abort', () => {
+            stopped.push('transport');
+            body.error(new Error('Stream was cancelled.'));
+          });
+        },
+        cancel(reason) { stopped.push(reason?.name ?? 'no reason'); },
+      }));
+    };
+    const entry = await parsed(['Healthy story'], { fetchedAt: Date.now() - 600_000 });
+    seed(entry);
+    const refresh = refreshFeedCache(FEED, VARIANT, entry);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    t.mock.timers.tick(8_000);
+    assert.equal(await refresh, 'failed');
+    assert.deepEqual(stopped, ['AbortError']);
+    assert.equal(cachedEntry().items[0]?.title, 'Healthy story');
+  });
+
   it('does not cache an empty row when the global deadline aborted the fetch', async () => {
     const deadline = new AbortController();
     install(() => {

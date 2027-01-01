@@ -1,4 +1,4 @@
-import { welcomeExperiment } from "./lib/welcomeExperiment";
+import { authExperiment, welcomeExperiment } from "./lib/welcomeExperiment";
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { deliveryAttemptValidator, deliveryFailureValidator } from "./lib/notificationDelivery";
@@ -295,7 +295,8 @@ export default defineSchema({
     ),
   )
     .index("by_user", ["userId"])
-    .index("by_user_channel", ["userId", "channelType"]),
+    .index("by_user_channel", ["userId", "channelType"])
+    .index("by_endpoint", ["endpoint"]),
 
   alertRules: defineTable({
     userId: v.string(),
@@ -343,7 +344,8 @@ export default defineSchema({
   })
     .index("by_user", ["userId"])
     .index("by_user_variant", ["userId", "variant"])
-    .index("by_enabled", ["enabled"]),
+    .index("by_enabled", ["enabled"])
+    .index("by_enabled_quietHoursEnabled_quietHoursOverride", ["enabled", "quietHoursEnabled", "quietHoursOverride"]),
 
   // ────────────────────────────────────────────────────────────────────────
   // Followed countries (watchlist primitive). See
@@ -1373,6 +1375,9 @@ export default defineSchema({
     briefLanguage: v.optional(v.string()),
     timezone: v.optional(v.string()), // IANA zone (e.g. "Asia/Shanghai")
     country: v.optional(v.string()), // ISO 3166-1 alpha-2; CLIENT-REPORTED — see warning above
+    // Clerk account creation. Browser and checkout writes only establish first contact.
+    // Rollback: keep this optional field after the first write, even if reverting the digest.
+    clerkCreatedAt: v.optional(v.number()),
     firstSeenAt: v.number(),
     lastSeenAt: v.number(),
     // When `email` was last written from the Clerk identity. Unlike
@@ -1536,6 +1541,14 @@ export default defineSchema({
     skippedReason: v.optional(v.string()),
     idempotencyKey: v.optional(v.string()),
     offersTrial: v.optional(v.boolean()),
+    s1Experiment: v.optional(v.object({
+      startMs: v.number(),
+      assignedAt: v.number(),
+      arm: v.union(
+        v.literal("followerSilent"), v.literal("followerSample"),
+        v.literal("standard"), v.literal("sample"),
+      ),
+    })),
     payload: v.optional(
       v.object({
         to: v.string(),
@@ -1547,6 +1560,8 @@ export default defineSchema({
     ),
   })
     .index("by_userId_stage", ["userId", "stage"])
+    .index("by_s1_run", ["s1Experiment.startMs", "s1Experiment.assignedAt"])
+    .index("by_status_s1_assigned", ["status", "s1Experiment.assignedAt"])
     .index("by_userId_sentAt", ["userId", "sentAt"])
     .index("by_status_claimedAt", ["status", "claimedAt"])
     .index("by_status_nextAttemptAt", ["status", "nextAttemptAt"]),
@@ -1851,6 +1866,7 @@ export default defineSchema({
     reconciledAt: v.number(),
   })
     .index("by_dodoPaymentId", ["dodoPaymentId"])
+    .index("by_user_result_pending", ["userId", "action", "observedStatus", "pendingOccurredAt"])
     .index("by_reconciledAt", ["reconciledAt"]),
 
   // One reusable admission counter per account, independent of provider alarms.
@@ -1911,6 +1927,7 @@ export default defineSchema({
     checkoutChannel: v.optional(v.string()),
     attributionSource: v.optional(v.string()),
     welcomeExperiment: v.optional(welcomeExperiment),
+    authExperiment: v.optional(authExperiment),
     anonymous: v.boolean(),
     occurredAt: v.number(),
   })

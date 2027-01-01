@@ -267,7 +267,10 @@
       "searchAllIntel": "Zoek in alle intel",
       "countryBrief": "Landenoverzicht",
       "oilEnergy": "Olie en energie",
-      "popularSearches": "Populaire zoekopdrachten"
+      "popularSearches": "Populaire zoekopdrachten",
+      "historyUnavailable": "De geschiedenis van nieuwsberichten is niet beschikbaar. Andere resultaten blijven zichtbaar.",
+      "historyLimited": "Alleen koppen uit de afgelopen {{hours}} uur zijn beschikbaar.",
+      "noPartialMatches": "Geen overeenkomsten in de beschikbare resultaten"
     },
     "signal": {
       "source": "Source",
@@ -1095,8 +1098,10 @@
       "none": "Geen recente inlichtingenbevindingen",
       "monitoring": "TOEZICHT",
       "scanning": "Scannen op correlaties en afwijkingen...",
-      "reviewRecommended": "{{count}} inlichtingenbevindingen - beoordeling aanbevolen",
-      "count": "{{count}} inlichtingenonderzoek",
+      "reviewRecommended_one": "{{count}} inlichtingenbevinding - beoordeling aanbevolen",
+      "reviewRecommended_other": "{{count}} inlichtingenbevindingen - beoordeling aanbevolen",
+      "count_one": "{{count}} inlichtingenbevinding",
+      "count_other": "{{count}} inlichtingenbevindingen",
       "detected": "{{count}} GEDETECTEERD",
       "critical": "{{count}} KRITIEK",
       "highPriority": "{{count}} HOGE PRIORITEIT",
@@ -1489,7 +1494,8 @@
       "tonePositive": "Positief",
       "overall": "Algemeen: {{tone}}",
       "signalTypesEvents": "{{types}} signaaltypen • {{events}} gebeurtenissen",
-      "newsSignals": "{{news}} nieuws • {{signals}} signalen",
+      "newsSignals_one": "{{news}} nieuws • {{count}} signaal",
+      "newsSignals_other": "{{news}} nieuws • {{count}} signalen",
       "provenanceTitle": "Dekking herkomst: hoeveel opgenomen verhalen en verschillende bronnen deze samenvatting is geselecteerd uit",
       "compiledFrom": "Samengesteld uit {{stories}} verhalen uit {{sources}} bronnen",
       "briefFreshness": "Gegenereerd {{minutes}}m geleden · nieuwste bron {{hours}}h oud",
@@ -1786,7 +1792,8 @@
       "flowVsNormal": "~{{current}} mb/d ({{pct}}% van {{baseline}} mb/d normaal)",
       "coverageTransits": "passages {{date}}",
       "coverageFlow": "stroom {{date}}",
-      "coverageStatus": "status {{date}}"
+      "coverageStatus": "status {{date}}",
+      "noAisCoverage": "Geen AIS-dekking"
     },
     "positiveNewsFeed": {
       "noStories": "Nog geen verhalen in deze categorie"
@@ -1813,7 +1820,10 @@
       "showMap": "Kaart tonen",
       "hideMap": "Kaart verbergen",
       "clearTrails": "Sporen wissen",
-      "locate": "Mijn locatie tonen"
+      "locate": "Mijn locatie tonen",
+      "aisNotice": "Scheepsposities kunnen onvolledig of vertraagd zijn. Niet geschikt voor navigatie, veiligheid of naleving.",
+      "aisNoCoverage": "Geen AIS-dekking: {{names}}",
+      "aisCredits": "Scheepsgegevens:"
     },
     "mapLocate": {
       "locating": "Locatie bepalen…",
@@ -4308,6 +4318,8 @@
   "common": {
     "loading": "Laden...",
     "error": "Er is een fout opgetreden",
+    "openFailed": "Openen is niet gelukt. Controleer je verbinding en probeer het opnieuw.",
+    "openFailedOther": "Openen is niet gelukt.",
     "retrying": "Opnieuw proberen...",
     "failedToLoad": "Laden van gegevens mislukt",
     "noDataShort": "Geen gegevens",
@@ -4624,8 +4636,8 @@
       "ccfiSource": "Shanghai Shipping Exchange",
       "comtradeSource": "UN Comtrade, rapporteur 156",
       "sourceUnavailable": "Bron niet beschikbaar",
-      "policyUnavailable": "Official policy and enforcement events are currently unavailable.",
-      "policyPartial": "{{count}} official agencies are temporarily degraded.",
+      "policyUnavailable": "Niet beschikbaar",
+      "policyPartial": "Verminderd: {{count}}",
       "status": {
         "loading": "Laden",
         "available": "Beschikbaar",
@@ -4920,6 +4932,11 @@
       "tabbedComparison": "Tabblad-vergelijking van conflictgebeurtenissen per regio"
     }
   },
+  "telegramReconnect": {
+    "label": "Telegram-meldingen",
+    "message": "Telegram-meldingen zijn onderbroken. Bevestig uw chat in de meldingsinstellingen.",
+    "action": "Telegram opnieuw verbinden"
+  },
   "connectivity": {
     "offlineCached": "Offline — gegevens uit cache van {{freshness}} worden weergegeven.",
     "offlineUnavailable": "Offline — live gegevens zijn momenteel niet beschikbaar.",
@@ -4935,8 +4952,8 @@
     "features": {
       "orefSirens1": "Waarschuwingen voor Israëlische raketaanvallen in realtime",
       "orefSirens2": "Sirènezone-mapping met dreiging classificatie",
-      "xIntel1": "Curated public news accounts on X",
-      "xIntel2": "API-fresh posts with official permalinks",
+      "xIntel1": "Geselecteerde nieuwsaccounts op X",
+      "xIntel2": "Actuele berichten en permalinks via API",
       "ukraineSirens1": "Real-time luchtalarmalarmeringen per oblast in Oekraïne",
       "ukraineSirens2": "DST-bewuste Kyiv-feed met verouderingsbeveiliging en bevroren upstream-beveiligingen"
     }
@@ -4998,7 +5015,7 @@
     "newTabOptionsHint": "Tabbladen die je al hebt, veranderen niet.",
     "useThisTabPanels": "Gebruik de panelen van dit tabblad",
     "useDefaultPanels": "Gebruik de standaardpanelen",
-    "newTabPanelsNotSaved": "Kon niet opslaan. Deze browser blokkeert sitegegevens.",
+    "newTabPanelsNotSaved": "Opslaan is mislukt. Sta sitegegevens voor deze site toe of maak opslagruimte in je browser vrij en probeer het opnieuw.",
     "team": "Team",
     "teamDashboards": "Teamdashboards"
   },
@@ -5048,7 +5065,8 @@
     "resilienceMissing": "Veerkracht niet beschikbaar",
     "noEvents": "Voor deze datum zijn geen geselecteerde koppen vastgelegd. Dit bewijst niet dat er geen gebeurtenissen waren.",
     "unlock90": "Ontgrendel 90 dagen met Pro",
-    "unlock365": "Ontgrendel 365 dagen met een API-abonnement"
+    "unlock365": "Ontgrendel 365 dagen met een API-abonnement",
+    "snapshotNoteWithTime": "Dagelijkse momentopname ({{time}} UTC) · de live Instabiliteitsindex hierboven wordt gedurende de dag bijgewerkt."
   },
   "layerExplanation": {
     "labels": {
@@ -5486,7 +5504,7 @@
     "cancel": "Annuleren",
     "saved": "Dit tabblad is gericht op {{countries}}.",
     "cleared": "Focus gewist. Dit tabblad toont de hele wereld.",
-    "notSaved": "Kon niet opslaan. Deze browser blokkeert siteopslag.",
+    "notSaved": "Opslaan is mislukt. Sta sitegegevens voor deze site toe of maak opslagruimte in je browser vrij en probeer het opnieuw.",
     "plusNeighbours_one": "+ {{count}} buur",
     "plusNeighbours_other": "+ {{count}} buren",
     "filter": {
@@ -6300,5 +6318,10 @@
       "loadFailed": "Laden mislukt",
       "saveFailed": "Dit kon niet worden opgeslagen. Probeer het opnieuw."
     }
+  },
+  "emailReconnect": {
+    "label": "E-mailmeldingen",
+    "message": "E-mailmeldingen zijn onderbroken. Koppel het e-mailadres van uw account in de meldingsinstellingen.",
+    "action": "E-mail opnieuw verbinden"
   }
 }

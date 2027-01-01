@@ -1107,6 +1107,38 @@ describe("notificationChannels — durable first-connect welcome", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  test("cleans up all prior web-push owners without reading unrelated channels", async () => {
+    // Allow the caller and matching subscriptions, but not a full channel scan.
+    const t = convexTest({ schema, modules, transactionLimits: { documentsRead: 8 } });
+    const endpoint = "https://fcm.googleapis.com/push/shared";
+    const push = { channelType: "web_push" as const, endpoint, p256dh: "key", auth: "auth", verified: true, linkedAt: 1 };
+    const { caller, first, second, email } = await t.run(async ({ db }) => {
+      for (let i = 0; i < 16; i++) {
+        await db.insert("notificationChannels", { ...push, userId: `other-${i}`, endpoint: `${endpoint}-${i}` });
+      }
+      return {
+        caller: await db.insert("notificationChannels", { ...push, userId: USER.subject }),
+        first: await db.insert("notificationChannels", { ...push, userId: "prior-1" }),
+        second: await db.insert("notificationChannels", { ...push, userId: "prior-2" }),
+        email: await db.insert("notificationChannels", {
+          userId: "prior-1", channelType: "email", email: "prior@example.com", verified: true, linkedAt: 1,
+        }),
+      };
+    });
+
+    await expect(t.mutation(internal.notificationChannels.setWebPushChannelForUser, {
+      userId: USER.subject, endpoint, p256dh: "rotated", auth: "auth",
+    })).resolves.toEqual({ isNew: false });
+    await t.run(async ({ db }) => {
+      expect(await db.get(caller)).toMatchObject({ endpoint, p256dh: "rotated" });
+      expect(await db.get(first)).toBeNull();
+      expect(await db.get(second)).toBeNull();
+      expect(await db.get(email)).not.toBeNull();
+      expect(await db.query("notificationChannels").withIndex("by_user", q => q.eq("userId", "other-0")).unique())
+        .toMatchObject({ endpoint: `${endpoint}-0` });
+    });
+  });
+
   test("transfers a shared endpoint to another account as a fresh connection", async () => {
     vi.useFakeTimers();
     const fetchMock = installQueueMock();
@@ -1228,7 +1260,7 @@ describe("notificationChannels — email ownership", () => {
       userId: USER.subject, channelType: "email", email: "unrelated@example.com", verified: true, linkedAt: 1,
     }));
     expect(await t.query(notificationChannelFns.getChannelsByUserId, { userId: USER.subject })).toMatchObject([
-      { email: "unrelated@example.com", verified: false },
+      { email: "unrelated@example.com", verified: false, ownershipMissing: true },
     ]);
     expect(await t.run(ctx => ctx.db.get(id))).toMatchObject({ verified: true, linkedAt: 1 });
   });

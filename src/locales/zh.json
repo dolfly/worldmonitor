@@ -683,7 +683,10 @@
       "searchAllIntel": "搜索全部情报",
       "countryBrief": "国家简报",
       "oilEnergy": "石油与能源",
-      "popularSearches": "热门搜索"
+      "popularSearches": "热门搜索",
+      "historyUnavailable": "暂时无法获取新闻标题历史记录。其他结果仍会显示。",
+      "historyLimited": "仅可查看过去 {{hours}} 小时的新闻标题。",
+      "noPartialMatches": "可用结果中没有匹配项"
     },
     "signal": {
       "title": "情报发现",
@@ -1000,7 +1003,8 @@
       "flowVsNormal": "~{{current}} 百万桶/天（正常值 {{baseline}} 百万桶/天的 {{pct}}%）",
       "coverageTransits": "过境 {{date}}",
       "coverageFlow": "流量 {{date}}",
-      "coverageStatus": "状态 {{date}}"
+      "coverageStatus": "状态 {{date}}",
+      "noAisCoverage": "无AIS覆盖"
     },
     "tradePolicy": {
       "tariffs": "关税",
@@ -1687,7 +1691,7 @@
       "tonePositive": "正面",
       "overall": "整体：{{tone}}",
       "signalTypesEvents": "{{types}} 种信号类型 • {{events}} 个事件",
-      "newsSignals": "{{news}} 条新闻 • {{signals}} 个信号",
+      "newsSignals_other": "{{news}} 条新闻 • {{count}} 个信号",
       "compiledFrom": "编译自 {{stories}} 条故事和 {{sources}} 个来源",
       "provenanceTitle": "覆盖来源：此摘要选自多少条摄取的故事和不同的来源",
       "briefFreshness": "生成于 {{minutes}}m 前 · 最新来源 {{hours}}h 前",
@@ -1992,8 +1996,8 @@
       "none": "无近期情报发现",
       "monitoring": "监控中",
       "scanning": "正在扫描关联和异常...",
-      "reviewRecommended": "{{count}}项情报发现 - 建议审查",
-      "count": "{{count}}项情报发现",
+      "reviewRecommended_other": "{{count}}项情报发现 - 建议审查",
+      "count_other": "{{count}}项情报发现",
       "detected": "已检测{{count}}项",
       "critical": "{{count}}项危急",
       "highPriority": "{{count}}项高优先级",
@@ -2020,7 +2024,7 @@
         "hoursAgo": "{{count}}小时前",
         "daysAgo": "{{count}}天前"
       },
-      "breakingAlertsNotSaved": "无法保存。请允许此网站保存数据或清理浏览器存储空间，然后重试。"
+      "breakingAlertsNotSaved": "无法保存。请允许此网站保存数据或释放浏览器存储空间，然后重试。"
     },
     "countryTimeline": {
       "now": "现在",
@@ -2219,7 +2223,10 @@
       "showMap": "显示地图",
       "hideMap": "隐藏地图",
       "clearTrails": "清除轨迹",
-      "locate": "显示我的位置"
+      "locate": "显示我的位置",
+      "aisNotice": "船舶位置可能不完整或延迟。不用于导航、安全或合规。",
+      "aisNoCoverage": "无AIS覆盖：{{names}}",
+      "aisCredits": "船舶数据："
     },
     "mapLocate": {
       "locating": "正在定位…",
@@ -4697,6 +4704,8 @@
   "common": {
     "loading": "加载中...",
     "error": "错误",
+    "openFailed": "无法打开。请检查网络连接后重试。",
+    "openFailedOther": "无法打开。",
     "noData": "无可用数据",
     "noDataAvailable": "无可用数据",
     "retrying": "正在重试...",
@@ -4890,6 +4899,11 @@
       "tabbedComparison": "按地区分类的冲突事件选项卡式对比"
     }
   },
+  "telegramReconnect": {
+    "label": "Telegram 通知",
+    "message": "Telegram 通知已暂停。请在通知设置中确认你的聊天。",
+    "action": "重新连接 Telegram"
+  },
   "connectivity": {
     "offlineCached": "离线——显示来自 {{freshness}} 的缓存数据。",
     "offlineUnavailable": "离线——实时数据目前不可用。",
@@ -4905,8 +4919,8 @@
     "features": {
       "orefSirens1": "实时以色列导弹和火箭警报",
       "orefSirens2": "警报区域地图及威胁分类",
-      "xIntel1": "Curated public news accounts on X",
-      "xIntel2": "API-fresh posts with official permalinks",
+      "xIntel1": "精选 X 新闻账号",
+      "xIntel2": "通过 API 获取的最新帖文与固定链接",
       "ukraineSirens1": "实时按州乌克兰防空警报",
       "ukraineSirens2": "支持 DST 的基辅源，具有过期和上游冻结防护"
     }
@@ -4968,7 +4982,7 @@
     "newTabOptionsHint": "已有的标签页不会改变。",
     "useThisTabPanels": "使用此标签页的面板",
     "useDefaultPanels": "使用默认面板",
-    "newTabPanelsNotSaved": "无法保存。浏览器阻止了网站存储。",
+    "newTabPanelsNotSaved": "无法保存。请允许此网站保存数据或释放浏览器存储空间，然后重试。",
     "team": "团队",
     "teamDashboards": "团队仪表盘"
   },
@@ -5018,7 +5032,8 @@
     "resilienceMissing": "韧性不可用",
     "noEvents": "此日期未采集到精选新闻标题。这不代表没有事件发生。",
     "unlock90": "使用 Pro 解锁 90 天历史",
-    "unlock365": "使用 API 套餐解锁 365 天历史"
+    "unlock365": "使用 API 套餐解锁 365 天历史",
+    "snapshotNoteWithTime": "每日快照（{{time}} UTC）· 上方实时不稳定指数会在日内持续更新。"
   },
   "layerExplanation": {
     "labels": {
@@ -5456,7 +5471,7 @@
     "cancel": "取消",
     "saved": "此标签页聚焦于 {{countries}}。",
     "cleared": "聚焦已清除。此标签页显示整个世界。",
-    "notSaved": "无法保存。此浏览器阻止了网站存储。",
+    "notSaved": "无法保存。请允许此网站保存数据或释放浏览器存储空间，然后重试。",
     "plusNeighbours_other": "+ {{count}} 个相邻国家",
     "filter": {
       "showing": "显示 {{countries}}",
@@ -6256,5 +6271,10 @@
       "loadFailed": "加载失败",
       "saveFailed": "保存失败。请重试。"
     }
+  },
+  "emailReconnect": {
+    "label": "电子邮件通知",
+    "message": "电子邮件通知已暂停。请在通知设置中关联你的账户邮箱。",
+    "action": "重新连接邮箱"
   }
 }

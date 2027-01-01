@@ -247,8 +247,8 @@
       "ccfiSource": "Sanghaji Hajózási Tőzsde",
       "comtradeSource": "UN Comtrade, 156-os jelentő",
       "sourceUnavailable": "A forrás nem érhető el",
-      "policyUnavailable": "Official policy and enforcement events are currently unavailable.",
-      "policyPartial": "{{count}} official agencies are temporarily degraded.",
+      "policyUnavailable": "Nem elérhető",
+      "policyPartial": "Korlátozott: {{count}}",
       "status": {
         "loading": "Betöltés",
         "available": "Elérhető",
@@ -755,7 +755,10 @@
       "searchAllIntel": "Keresés az összes adatban",
       "countryBrief": "Országösszefoglaló",
       "oilEnergy": "Olaj és energia",
-      "popularSearches": "Népszerű keresések"
+      "popularSearches": "Népszerű keresések",
+      "historyUnavailable": "A címsorok előzményei nem érhetők el. A többi találat továbbra is látható.",
+      "historyLimited": "Csak az elmúlt {{hours}} óra címsorai érhetők el.",
+      "noPartialMatches": "Nincs egyezés az elérhető eredmények között"
     },
     "signal": {
       "title": "INTELLIGENCIA TALÁLAT",
@@ -1111,7 +1114,8 @@
       "flowVsNormal": "~{{current}} mb/nap (a szokásos {{baseline}} mb/nap {{pct}}%-a)",
       "coverageTransits": "tranzitok {{date}}",
       "coverageFlow": "forgalom {{date}}",
-      "coverageStatus": "állapot {{date}}"
+      "coverageStatus": "állapot {{date}}",
+      "noAisCoverage": "Nincs AIS lefedettség"
     },
     "tradePolicy": {
       "overview": "Áttekintés",
@@ -1847,7 +1851,8 @@
       "tonePositive": "Pozitív",
       "overall": "Összes: {{tone}}",
       "signalTypesEvents": "{{types}} szignáltípus • {{events}} esemény",
-      "newsSignals": "{{news}} hír • {{signals}} szignál",
+      "newsSignals_one": "{{news}} hír • {{count}} szignál",
+      "newsSignals_other": "{{news}} hír • {{count}} szignál",
       "provenanceTitle": "Lefedettség eredete: hány feldolgozott történetből és különálló forrásból választotta ki ezt az összefoglalót",
       "compiledFrom": "{{stories}} történetből és {{sources}} forrásból összeállítva",
       "briefFreshness": "Generálva {{minutes}}m idővel ezelőtt · legfrissebb forrás {{hours}}ó régi",
@@ -2153,8 +2158,10 @@
       "none": "Nincsenek közelmúltbeli intelligencia-eredmények",
       "monitoring": "FIGYELÉS",
       "scanning": "Korrelációk és anomáliák keresése folyamatban...",
-      "reviewRecommended": "{{count}} híreszerzési megállapítás - felülvizsgálat javasolt",
-      "count": "{{count}} híreszerzési megállapítás",
+      "reviewRecommended_one": "{{count}} híreszerzési megállapítás - felülvizsgálat javasolt",
+      "reviewRecommended_other": "{{count}} híreszerzési megállapítás - felülvizsgálat javasolt",
+      "count_one": "{{count}} híreszerzési megállapítás",
+      "count_other": "{{count}} híreszerzési megállapítás",
       "detected": "{{count}} ÉSZLELT",
       "critical": "{{count}} KRITIKUS",
       "highPriority": "{{count}} MAGAS PRIORITÁS",
@@ -2602,7 +2609,10 @@
       "showMap": "Térkép megjelenítése",
       "hideMap": "Térkép elrejtése",
       "clearTrails": "Nyomok törlése",
-      "locate": "Saját helyzet megjelenítése"
+      "locate": "Saját helyzet megjelenítése",
+      "aisNotice": "A hajópozíciók hiányosak vagy késleltetett adatok lehetnek. Nem használható navigációhoz, biztonsági vagy megfelelőségi célokra.",
+      "aisNoCoverage": "Nincs AIS lefedettség: {{names}}",
+      "aisCredits": "Hajóadatok:"
     },
     "mapLocate": {
       "locating": "Helymeghatározás…",
@@ -4796,6 +4806,8 @@
   "common": {
     "loading": "Betöltés...",
     "error": "Hiba",
+    "openFailed": "Nem sikerült megnyitni. Ellenőrizd a kapcsolatot, és próbáld újra.",
+    "openFailedOther": "Nem sikerült megnyitni.",
     "noData": "Nincs elérhető adat",
     "noDataAvailable": "Nincs elérhető adat",
     "retrying": "Újra próbálkozás...",
@@ -4850,6 +4862,11 @@
     "refresh": "Frissítés",
     "all": "Összes",
     "dismiss": "Bezárás"
+  },
+  "telegramReconnect": {
+    "label": "Telegram-értesítések",
+    "message": "A Telegram értesítések szünetelnek. Erősítsd meg a csevegést az értesítési beállításokban.",
+    "action": "Telegram újracsatlakoztatása"
   },
   "connectivity": {
     "offlineCached": "Offline — {{freshness}} időpontjából származó gyorsítótárazott adatok megjelenítése.",
@@ -4929,8 +4946,8 @@
     "features": {
       "orefSirens1": "Valós idejű izraeli rakéta- és légicsapás-riasztások",
       "orefSirens2": "Szirénazóna térképezése veszélyforrás besorolással",
-      "xIntel1": "Curated public news accounts on X",
-      "xIntel2": "API-fresh posts with official permalinks",
+      "xIntel1": "Válogatott X-hírfiókok",
+      "xIntel2": "Friss bejegyzések és állandó hivatkozások API-n keresztül",
       "ukraineSirens1": "Valós idejű oblaszszintű ukrajnai légirtvény-riasztások",
       "ukraineSirens2": "DST-kompatibilis Kijev feed elavulás- és befagyott-felsőszint védelmekkel"
     }
@@ -4998,7 +5015,7 @@
     "newTabOptionsHint": "A meglévő fülek nem változnak.",
     "useThisTabPanels": "E fül paneljeit használja",
     "useDefaultPanels": "Az alapértelmezett panelek használata",
-    "newTabPanelsNotSaved": "Nem sikerült menteni. A böngésző letiltotta a webhelytárolást.",
+    "newTabPanelsNotSaved": "Nem sikerült menteni. Engedélyezze az adattárolást erre a webhelyre, vagy szabadítson fel böngészőtárolót, majd próbálja újra.",
     "team": "Csapat",
     "teamDashboards": "Csapat-irányítópultok"
   },
@@ -5048,7 +5065,8 @@
     "resilienceMissing": "Az ellenálló képesség nem érhető el",
     "noEvents": "Erre a napra nem rögzítettek kiválasztott hírcímeket. Ez nem bizonyítja az események hiányát.",
     "unlock90": "90 nap feloldása Pro csomaggal",
-    "unlock365": "365 nap feloldása API-csomaggal"
+    "unlock365": "365 nap feloldása API-csomaggal",
+    "snapshotNoteWithTime": "Napi pillanatfelvétel ({{time}} UTC) · a fenti élő Instabilitási Index napközben frissül."
   },
   "layerExplanation": {
     "labels": {
@@ -5486,7 +5504,7 @@
     "cancel": "Mégse",
     "saved": "Ez a lap fókusza: {{countries}}.",
     "cleared": "Fókusz törölve. Ez a lap a világot mutatja.",
-    "notSaved": "Nem sikerült menteni. A böngésző blokkolja az oldal tárolását.",
+    "notSaved": "Nem sikerült menteni. Engedélyezze az adattárolást erre a webhelyre, vagy szabadítson fel böngészőtárolót, majd próbálja újra.",
     "plusNeighbours_one": "+ {{count}} szomszéd",
     "plusNeighbours_other": "+ {{count}} szomszéd",
     "filter": {
@@ -6300,5 +6318,10 @@
       "loadFailed": "Betöltés sikertelen",
       "saveFailed": "Nem sikerült elmenteni. Próbáld újra."
     }
+  },
+  "emailReconnect": {
+    "label": "E-mail értesítések",
+    "message": "Az e-mail értesítések szünetelnek. Kapcsold össze a fiókod e-mail-címét az értesítési beállításokban.",
+    "action": "E-mail újracsatlakoztatása"
   }
 }

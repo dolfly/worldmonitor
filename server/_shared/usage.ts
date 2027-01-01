@@ -6,7 +6,7 @@
  * - emitUsageEvents fires via ctx.waitUntil so the Edge isolate cannot tear down
  *   the unflushed POST. Direct fetch, 1.5s timeout, no retry.
  * - Circuit breaker (5% failure / 5min sliding window) trips when delivery is broken.
- * - Tripping logs once via console.error; drops thereafter are 1%-sampled console.warn.
+ * - After a five-minute cooldown one new batch probes recovery. No batch is replayed.
  * - Telemetry failure must not affect API availability or latency.
  *
  * Scoped to USAGE attribution. Sentry-edge already covers exceptions — do NOT
@@ -187,7 +187,10 @@ export interface RequestEvent {
   country: string | null;
   ip_city: string | null;
   ip_region: string | null;
+  /** Vercel entry region from x-vercel-id. */
   execution_region: string | null;
+  /** Vercel function region from VERCEL_REGION. */
+  function_region: string | null;
   execution_plane: ExecutionPlane;
   origin_kind: OriginKind | null;
   cache_tier: CacheTier | null;
@@ -414,6 +417,7 @@ export function buildRequestEvent(p: {
     ip_city: p.ipCity,
     ip_region: p.ipRegion,
     execution_region: p.executionRegion,
+    function_region: process.env.VERCEL_REGION ?? null,
     execution_plane: p.executionPlane,
     origin_kind: p.originKind,
     cache_tier: p.cacheTier,
@@ -604,48 +608,92 @@ export function deriveOriginKind(req: Request): OriginKind | null {
 
 // ---------- Circuit breaker ----------
 
-interface BreakerSample {
-  ts: number;
-  ok: boolean;
+type DeliveryFailure = 'timeout' | 'fetch-error' | `http-${number}`;
+
+interface BreakerBucket {
+  sec: number;
+  lastTs: number;
+  total: number;
+  failed: number;
+  reasons: Record<string, number>;
 }
 
-const breakerSamples: BreakerSample[] = [];
-let breakerTripped = false;
-let breakerLastNotifyTs = 0;
+// 1-second buckets bound memory to <= ~301 entries across the 5-minute window
+// while preserving the exact numerator and denominator at any delivery volume.
+let breakerBuckets: BreakerBucket[] = [];
+let breakerHead = 0;
+let breakerTotalCount = 0;
+let breakerFailureCount = 0;
+let recovery: { retryAt: number; probing: boolean } | null = null;
 
-function pruneOldSamples(now: number): void {
-  while (breakerSamples.length > 0 && now - breakerSamples[0]!.ts > CB_WINDOW_MS) {
-    breakerSamples.shift();
+function pruneOldBuckets(now: number): void {
+  while (breakerHead < breakerBuckets.length && now - breakerBuckets[breakerHead]!.lastTs > CB_WINDOW_MS) {
+    const expired = breakerBuckets[breakerHead]!;
+    breakerTotalCount -= expired.total;
+    breakerFailureCount -= expired.failed;
+    breakerHead++;
+  }
+  if (breakerHead >= 64 && breakerHead * 2 >= breakerBuckets.length) {
+    breakerBuckets = breakerBuckets.slice(breakerHead);
+    breakerHead = 0;
   }
 }
 
-function recordSample(ok: boolean): void {
+function recordDelivery(failure: DeliveryFailure | null, probe: boolean): void {
   const now = Date.now();
-  pruneOldSamples(now);
-  breakerSamples.push({ ts: now, ok });
-
-  if (breakerSamples.length < CB_MIN_SAMPLES) {
-    breakerTripped = false;
+  if (probe) {
+    recovery = failure ? { retryAt: now + CB_WINDOW_MS, probing: false } : null;
     return;
   }
-  let failures = 0;
-  for (const s of breakerSamples) if (!s.ok) failures++;
-  const ratio = failures / breakerSamples.length;
-  const wasTripped = breakerTripped;
-  breakerTripped = ratio > CB_TRIP_FAILURE_RATIO;
+  // A normal delivery started before the trip cannot decide recovery.
+  if (recovery) return;
+  pruneOldBuckets(now);
 
-  if (breakerTripped && !wasTripped && now - breakerLastNotifyTs > CB_WINDOW_MS) {
-    breakerLastNotifyTs = now;
+  const sec = Math.floor(now / 1000);
+  const last = breakerHead < breakerBuckets.length ? breakerBuckets[breakerBuckets.length - 1] : undefined;
+  let bucket: BreakerBucket;
+  if (last && last.sec === sec) {
+    bucket = last;
+    bucket.lastTs = now;
+  } else {
+    bucket = { sec, lastTs: now, total: 0, failed: 0, reasons: {} };
+    breakerBuckets.push(bucket);
+  }
+  bucket.total++;
+  breakerTotalCount++;
+  if (failure) {
+    bucket.failed++;
+    breakerFailureCount++;
+    bucket.reasons[failure] = (bucket.reasons[failure] ?? 0) + 1;
+  }
+
+  if (breakerTotalCount < CB_MIN_SAMPLES) return;
+  const ratio = breakerFailureCount / breakerTotalCount;
+  if (ratio > CB_TRIP_FAILURE_RATIO) {
+    recovery = { retryAt: now + CB_WINDOW_MS, probing: false };
+    // The triggering delivery can itself be successful. Record only bounded
+    // failure categories, never upstream response bodies or exception text.
+    const reasons: Record<string, number> = {};
+    for (let i = breakerHead; i < breakerBuckets.length; i++) {
+      for (const [k, count] of Object.entries(breakerBuckets[i]!.reasons)) {
+        reasons[k] = (reasons[k] ?? 0) + count;
+      }
+    }
     console.error('[usage-telemetry] circuit breaker tripped', {
       ratio: ratio.toFixed(3),
-      samples: breakerSamples.length,
+      samples: breakerTotalCount,
+      reasons,
     });
+    breakerBuckets = [];
+    breakerHead = 0;
+    breakerTotalCount = 0;
+    breakerFailureCount = 0;
   }
 }
 
 export function getTelemetryHealth(): 'ok' | 'degraded' | 'off' {
   if (!isUsageEnabled()) return 'off';
-  return breakerTripped ? 'degraded' : 'ok';
+  return recovery ? 'degraded' : 'ok';
 }
 
 export function maybeAttachDevHealthHeader(headers: Headers): void {
@@ -717,44 +765,54 @@ export async function sendToAxiom(events: UsageEvent[]): Promise<void> {
     }
     return;
   }
-  if (breakerTripped) {
+  const probe = recovery;
+  if (probe && (probe.probing || Date.now() < probe.retryAt)) {
     if (Math.random() < SAMPLED_DROP_LOG_RATE) {
       console.warn('[usage-telemetry] drop', { reason: 'breaker-open' });
     }
     return;
   }
 
-  // Drained only once delivery will be attempted, so a closed breaker or a
-  // missing token keeps the totals for the next attempt.
-  const batch = [...events, ...takeRedisBytesEvents()];
+  if (probe) probe.probing = true;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TELEMETRY_TIMEOUT_MS);
+  let timer!: ReturnType<typeof setTimeout>;
+  // Settle even if the transport ignores abort. A stalled probe must not
+  // monopolize the only recovery slot for the lifetime of the worker.
+  const timeout = new Promise<null>(resolve => {
+    timer = setTimeout(() => {
+      resolve(null);
+      controller.abort();
+    }, TELEMETRY_TIMEOUT_MS);
+  });
+  let failure: DeliveryFailure | null = null;
   try {
-    const resp = await fetch(AXIOM_INGEST_URL, {
+    // Only drain the meter for a batch that will actually be sent.
+    const batch = [...events, ...takeRedisBytesEvents()];
+    const request = fetch(AXIOM_INGEST_URL, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
+        'User-Agent': 'worldmonitor-server/1.0 (usage)',
       },
       body: JSON.stringify(batch),
       signal: controller.signal,
     });
-    if (!resp.ok) {
-      recordSample(false);
-      if (Math.random() < SAMPLED_DROP_LOG_RATE) {
-        console.warn('[usage-telemetry] drop', { reason: `http-${resp.status}` });
-      }
-      return;
+    request.catch(() => {});
+    const resp = await Promise.race([request, timeout]);
+    if (!resp) failure = 'timeout';
+    else {
+      if (!resp.ok) failure = `http-${resp.status}`;
+      void resp.body?.cancel().catch(() => {});
     }
-    recordSample(true);
   } catch (err) {
-    recordSample(false);
-    if (Math.random() < SAMPLED_DROP_LOG_RATE) {
-      const reason = err instanceof Error && err.name === 'AbortError' ? 'timeout' : 'fetch-error';
-      console.warn('[usage-telemetry] drop', { reason });
-    }
+    failure = err instanceof Error && err.name === 'AbortError' ? 'timeout' : 'fetch-error';
   } finally {
     clearTimeout(timer);
+  }
+  recordDelivery(failure, Boolean(probe));
+  if (failure && Math.random() < SAMPLED_DROP_LOG_RATE) {
+    console.warn('[usage-telemetry] drop', { reason: failure });
   }
 }
 

@@ -19,7 +19,7 @@
     "fflate": "0.8.3",
     "h3-js": "^4.2.1",
     "hyparquet": "1.32.0",
-    "papaparse": "^5.5.3",
+    "papaparse": "^5.7.2",
     "pdfjs-dist": "6.2.108",
     "resend": "^4",
     "satellite.js": "^6.0.2",
@@ -32,6 +32,7 @@
     "yaml": "^2.8.3"
   },
   "overrides": {
+    "domutils": "4.1.0",
     "deepmerge": "$deepmerge",
     "fast-xml-parser": "$fast-xml-parser",
     "uuid@8": "11.1.1",

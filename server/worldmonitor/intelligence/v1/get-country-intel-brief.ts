@@ -9,7 +9,8 @@ import { ValidationError } from '../../../../src/generated/server/worldmonitor/i
 
 import { isAssignedCountryCode } from '../../../../shared/country-code-resolve';
 import { countryDisplayName } from '../../../../shared/country-mention.js';
-import { cachedFetchJson, cachedFetchJsonWithMeta, getCachedJson, setCachedJsonIfAbsent } from '../../../_shared/redis';
+import { cachedFetchJson, cachedFetchJsonWithMeta, compareAndDeleteRedisKey, getCachedJson, setCachedJsonIfAbsent } from '../../../_shared/redis';
+import { readRevokedUrlSet } from '../../../_shared/digest-revocations';
 import { displayNameForIso2 } from '../../../_shared/country-normalize';
 import { UPSTREAM_TIMEOUT_MS, TIER1_COUNTRIES, sha256Hex } from './_shared';
 import { callLlm } from '../../../_shared/llm';
@@ -19,7 +20,7 @@ import { isCallerPremium } from '../../../_shared/premium-check';
 import { markLlmProviderAccepted, markUnservedLlmResponse } from '../../../_shared/response-headers';
 import { sanitizeForPrompt } from '../../../_shared/llm-sanitize.js';
 import { ENERGY_SPINE_KEY_PREFIX } from '../../../_shared/cache-keys';
-import { deriveCountryIntelCacheKey, fetchSharedCountryContext } from './_country-brief-context';
+import { citedForms, deriveCountryIntelCacheKey, fetchSharedCountryContext } from './_country-brief-context';
 import { buildCountryBriefEvidence, readCountryAirportNotams, readCountryImageryFlags } from './_country-brief-evidence';
 import { isBriefRelevantTitle } from '../../../../shared/brief-relevance.js';
 import { energyEvidenceGrounded, evidenceNumbersGrounded, imageryEvidenceGrounded, isEvidenceLimitClaim, sanctionsEvidenceGrounded } from '../../../../shared/brief-claim-rules.js';
@@ -347,35 +348,58 @@ function normalizePublishedAt(value: unknown): string | undefined {
   return Number.isFinite(ms) ? new Date(ms).toISOString() : undefined;
 }
 
+type SourcePayload = { title?: unknown; source?: unknown; url?: unknown; publishedAt?: unknown };
+
+function parseSourcePayload(rawPayload: string): SourcePayload | null {
+  if (rawPayload.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(rawPayload) as SourcePayload | null;
+      if (parsed && typeof parsed === 'object') return parsed;
+    } catch { /* try the legacy form */ }
+  }
+  const legacy = rawPayload.match(LEGACY_SOURCE_PAYLOAD_RE);
+  return legacy ? { title: legacy[1], source: legacy[2], url: legacy[3], publishedAt: legacy[4] } : null;
+}
+
+// Removes withdrawn sources from caller context: their Source lines, and their
+// titles from the headline lines withoutSourceBylines also reads.
+function withoutWithdrawnSources(
+  context: string,
+  withdrawn: CountryIntelBriefSource[],
+  sources: CountryIntelBriefSource[],
+): string {
+  const urls = new Set(withdrawn.map((source) => source.url));
+  const titles = new Set(withdrawn.flatMap((source) => [source.title, storyTitle(source)]));
+  const knownTitles = new Set(sources.map((source) => source.title));
+  let inHeadlineBlock = false;
+  return context.split('\n').flatMap((line) => {
+    const sourceLine = line.match(/^Source \[\d{1,2}\]:\s*(.+)$/);
+    if (sourceLine) {
+      return urls.has(normalizeSourceUrl(parseSourcePayload(sourceLine[1]!.trim())?.url)) ? [] : [line];
+    }
+    if (line === 'Headlines:') {
+      inHeadlineBlock = true;
+      return [line];
+    }
+    if (inHeadlineBlock && (line === '' || (CONTEXT_LABEL_LINE_RE.test(line) && !knownTitles.has(line)))) {
+      inHeadlineBlock = false;
+    }
+    if (line.startsWith('Headlines: ')) {
+      const kept = line.slice('Headlines: '.length).split(' | ').filter((title) => !titles.has(title));
+      return kept.length > 0 ? [`Headlines: ${kept.join(' | ')}`] : [];
+    }
+    if (line.startsWith('- ')) return titles.has(line.slice(2)) ? [] : [line];
+    return inHeadlineBlock && titles.has(line) ? [] : [line];
+  }).join('\n');
+}
+
 export function parseCountryBriefSources(contextSnapshot: string): CountryIntelBriefSource[] {
   const out: CountryIntelBriefSource[] = [];
   const seen = new Set<string>();
   const sourceLine = /^Source \[(\d{1,2})\]:\s*(.+)$/gm;
   let match: RegExpExecArray | null;
   while ((match = sourceLine.exec(contextSnapshot)) && out.length < 6) {
-    const rawPayload = match[2]?.trim() ?? '';
-    let candidate: { title?: unknown; source?: unknown; url?: unknown; publishedAt?: unknown } | null = null;
-
-    if (rawPayload.startsWith('{')) {
-      try {
-        candidate = JSON.parse(rawPayload) as { title?: unknown; source?: unknown; url?: unknown; publishedAt?: unknown };
-      } catch {
-        candidate = null;
-      }
-    }
-
-    if (!candidate) {
-      const legacy = rawPayload.match(LEGACY_SOURCE_PAYLOAD_RE);
-      if (legacy) {
-        candidate = {
-          title: legacy[1],
-          source: legacy[2],
-          url: legacy[3],
-          publishedAt: legacy[4],
-        };
-      }
-    }
-
+    const candidate = parseSourcePayload(match[2]?.trim() ?? '');
     if (!candidate) continue;
     const title = cleanSourceText(candidate.title, 160);
     const source = cleanSourceText(candidate.source, 80);
@@ -386,6 +410,17 @@ export function parseCountryBriefSources(contextSnapshot: string): CountryIntelB
     seen.add(url);
   }
   return out;
+}
+
+async function readCountryEnergyMix(countryCode: string): Promise<Record<string, unknown> | null> {
+  const spine = await getCachedJson(`${ENERGY_SPINE_KEY_PREFIX}${countryCode}`, true).catch(() => null);
+  if (spine && typeof spine === 'object' && 'mix' in spine && spine.mix != null) {
+    const src = 'sources' in spine ? spine.sources as Record<string, unknown> | undefined : undefined;
+    return { ...(spine.mix as Record<string, unknown>), year: src?.mixYear ?? null };
+  }
+  // Only a spine miss needs the direct mix. Don't wait for the other cache inputs.
+  const raw = await getCachedJson(`energy:mix:v1:${countryCode}`, true);
+  return raw && typeof raw === 'object' ? raw as Record<string, unknown> : null;
 }
 
 export async function getCountryIntelBrief(
@@ -443,48 +478,44 @@ export async function getCountryIntelBrief(
     contextSnapshot = '';
     sources = [];
   }
+  // A caller can send a headline it loaded before the link was revoked (#7084).
+  // Drop it before the cache key and the prompt are built.
+  if (sources.length > 0) {
+    const revoked = await readRevokedUrlSet();
+    if (!revoked.readable) return unserved();
+    const revokedCitations = citedForms(revoked.urls);
+    const withdrawn = sources.filter((source) => revokedCitations.has(source.url));
+    if (withdrawn.length > 0) {
+      contextSnapshot = withoutWithdrawnSources(contextSnapshot, withdrawn, sources);
+      sources = sources.filter((source) => !revokedCitations.has(source.url));
+    }
+  }
   empty.sources = sources;
 
   const frameworkRaw = isPremium && typeof req.framework === 'string' ? req.framework.slice(0, 2000) : '';
   const sharedDefault = isPremium && !contextSnapshot && !frameworkRaw;
 
-  // Read energy data early so both source years can invalidate cached briefs.
-  // Prefer the spine for the OWID mix and use the direct mix key on a miss.
-  let energyMixData: Record<string, unknown> | null = null;
-  let importDependency = UNAVAILABLE_ENERGY_IMPORT_DEPENDENCY;
-  try {
-    const countryCode = req.countryCode.toUpperCase();
-    const [spineResult, staticRecordResult] = await Promise.allSettled([
-      getCachedJson(`${ENERGY_SPINE_KEY_PREFIX}${countryCode}`, true),
-      getCachedJson(`resilience:static:${countryCode}`, true),
-    ]);
-    const spine = spineResult.status === 'fulfilled'
-      ? spineResult.value as Record<string, unknown> | null
-      : null;
-    importDependency = resolveEnergyImportDependency(
-      staticRecordResult.status === 'fulfilled' ? staticRecordResult.value : null,
-    );
-    if (spine != null && typeof spine === 'object' && spine.mix != null) {
-      const src = spine.sources as Record<string, unknown> | undefined;
-      energyMixData = {
-        ...(spine.mix as Record<string, unknown>),
-        year: src?.mixYear ?? null,
-      };
-    } else {
-      const raw = await getCachedJson(`energy:mix:v1:${countryCode}`, true);
-      if (raw && typeof raw === 'object') energyMixData = raw as Record<string, unknown>;
-    }
-  } catch { /* graceful omit */ }
+  const countryCode = req.countryCode.toUpperCase();
+  const [energyMixData, importDependency, airportNotams, imageryFlags] = await Promise.all([
+    readCountryEnergyMix(countryCode).catch(() => null),
+    getCachedJson(`resilience:static:${countryCode}`, true)
+      .then(resolveEnergyImportDependency)
+      .catch(() => UNAVAILABLE_ENERGY_IMPORT_DEPENDENCY),
+    readCountryAirportNotams(countryCode),
+    lang === 'en' ? readCountryImageryFlags(countryCode) : [],
+  ]);
   const energyYear = typeof energyMixData?.year === 'number' ? String(energyMixData.year) : '';
-  const airportNotams = await readCountryAirportNotams(req.countryCode.toUpperCase());
   const airportTag = airportNotams.map((notam) => `${notam.icao}:${notam.status}`).join(',');
-  const imageryFlags = lang === 'en' ? await readCountryImageryFlags(req.countryCode.toUpperCase()) : [];
   const energyImportYear = importDependency.available ? String(importDependency.year) : '';
 
+  // The caller sources a brief can cite.
+  const callerSources = lang === 'en'
+    ? sources.filter((source) => isBriefRelevantTitle(source.title))
+    : sources;
   let cacheContext = '';
   if (isPremium && !sharedDefault) {
     cacheContext = lang === 'en' && !frameworkRaw
-      ? JSON.stringify(sources.filter(source => isBriefRelevantTitle(source.title)))
+      ? JSON.stringify(callerSources)
       : JSON.stringify({ contextSnapshot, sources });
   }
   // The routing policy is independent of the two content digests, and all
@@ -495,7 +526,7 @@ export async function getCountryIntelBrief(
     resolveAiRouting(ctx.request),
   ]);
   const cacheKey = deriveCountryIntelCacheKey({
-    countryCode: req.countryCode.toUpperCase(),
+    countryCode,
     lang,
     isPremium,
     contextHash: cacheContext ? contextHashFull.slice(0, 16) : 'base',
@@ -507,7 +538,6 @@ export async function getCountryIntelBrief(
     airportTag,
     imageryTag: confirmedFlagsTag(imageryFlags),
   }) + aiRoutingCacheSuffix(aiRouting);
-  const countryCode = req.countryCode.toUpperCase();
   const countryName = TIER1_COUNTRIES[countryCode]
     || displayNameForIso2(countryCode)
     || countryDisplayName(countryCode)
@@ -722,12 +752,35 @@ Rules:
       if (await setCachedJsonIfAbsent(cacheKey, candidate, INTEL_CACHE_TTL)) return candidate;
       return await getCachedJson(cacheKey) as GetCountryIntelBriefResponse | null;
     };
-    result = sharedDefault
+    const loadBrief = async () => sharedDefault
       ? (await cachedFetchJsonWithMeta(cacheKey, INTEL_CACHE_TTL, fetchBrief, 120, {
           cachePositiveResult: false,
           cacheFailures: false,
         })).data
-      : await cachedFetchJson(cacheKey, INTEL_CACHE_TTL, fetchBrief);
+      : cachedFetchJson(cacheKey, INTEL_CACHE_TTL, fetchBrief);
+    result = await loadBrief();
+    // A cached brief outlives a revocation: rebuild one that cites a withdrawn
+    // article, and serve none when the set cannot be read (#7084).
+    const citedUrls = () => (Array.isArray(result?.sources) ? result.sources : []).map((source) => source?.url);
+    if (citedUrls().length > 0) {
+      const citesRevoked = (urls: ReadonlySet<string>) => {
+        const revokedCitations = citedForms(urls);
+        return citedUrls().some((url) => typeof url === 'string' && revokedCitations.has(url));
+      };
+      const revoked = await readRevokedUrlSet();
+      if (!revoked.readable) return unserved();
+      if (citesRevoked(revoked.urls)) {
+        // Only the copy just read: another request may have published a clean one.
+        await compareAndDeleteRedisKey(cacheKey, JSON.stringify(result));
+        result = await loadBrief();
+        // Read again: a URL can be revoked while the rebuild runs.
+        const latest = await readRevokedUrlSet({ fresh: true });
+        if (!latest.readable || citesRevoked(latest.urls)) {
+          console.warn(`[country-intel] withheld a brief for ${req.countryCode}: its sources are still revoked or could not be checked`);
+          return unserved();
+        }
+      }
+    }
   } catch {
     return unserved();
   }

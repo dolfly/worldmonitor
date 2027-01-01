@@ -130,11 +130,11 @@ export const CLAIM_SEARCH_FEEDS: ClaimSearchFeed[] = [
   },
   {
     "name": "Vancouver Sun",
-    "url": "https://vancouversun.com/feed/"
+    "url": "https://vancouversun.com/news-sitemap.xml"
   },
   {
     "name": "Calgary Herald",
-    "url": "https://calgaryherald.com/feed/"
+    "url": "https://calgaryherald.com/news-sitemap.xml"
   },
   {
     "name": "Winnipeg Free Press",
@@ -142,11 +142,11 @@ export const CLAIM_SEARCH_FEEDS: ClaimSearchFeed[] = [
   },
   {
     "name": "Ottawa Citizen",
-    "url": "https://ottawacitizen.com/feed/"
+    "url": "https://ottawacitizen.com/news-sitemap.xml"
   },
   {
     "name": "Edmonton Journal",
-    "url": "https://edmontonjournal.com/feed/"
+    "url": "https://edmontonjournal.com/news-sitemap.xml"
   },
   {
     "name": "Maclean's",
@@ -482,7 +482,7 @@ export const CLAIM_SEARCH_FEEDS: ClaimSearchFeed[] = [
   },
   {
     "name": "Diena",
-    "url": "https://www.diena.lv/rss/"
+    "url": "https://news.google.com/rss/search?q=site%3Adiena.lv%20-intitle%3AArh%C4%ABvs%20when%3A7d&hl=lv&gl=LV&ceid=LV:lv"
   },
   {
     "name": "EVN Report",
@@ -594,7 +594,7 @@ export const CLAIM_SEARCH_FEEDS: ClaimSearchFeed[] = [
   },
   {
     "name": "Le Soir",
-    "url": "https://lesoir.be/rss.xml"
+    "url": "https://news.google.com/rss/search?q=site%3Alesoir.be%20when%3A7d&hl=fr&gl=BE&ceid=BE:fr"
   },
   {
     "name": "Le Temps",
@@ -1259,7 +1259,7 @@ export const CLAIM_SEARCH_FEEDS: ClaimSearchFeed[] = [
   },
   {
     "name": "RTD Djibouti",
-    "url": "https://rtd.dj/feed/"
+    "url": "https://news.google.com/rss/search?q=site%3Artd.dj%20(pr%C3%A9sident%20OR%20ministre%20OR%20nationale%20OR%20coop%C3%A9ration%20OR%20gouvernement%20OR%20r%C3%A9gion)%20-intitle%3AArchives%20-intitle%3AActualit%C3%A9s%20-intitle%3AProgrammes%20-intitle%3A%22en%20direct%22%20-intitle%3Aconfidentialit%C3%A9%20-intitle%3A%22Mentions%20l%C3%A9gales%22%20when%3A7d&hl=fr&gl=FR&ceid=FR:fr"
   },
   {
     "name": "Reuters — Algeria",
@@ -1379,7 +1379,7 @@ export const CLAIM_SEARCH_FEEDS: ClaimSearchFeed[] = [
   },
   {
     "name": "VentureBeat AI",
-    "url": "https://venturebeat.com/category/ai/feed/"
+    "url": "https://news.google.com/rss/search?q=site%3Aventurebeat.com%20AI%20-intitle%3AEvent%20when%3A1d&hl=en-US&gl=US&ceid=US:en"
   },
   {
     "name": "The Verge AI",
@@ -1403,7 +1403,7 @@ export const CLAIM_SEARCH_FEEDS: ClaimSearchFeed[] = [
   },
   {
     "name": "Yahoo Finance",
-    "url": "https://finance.yahoo.com/news/rssindex"
+    "url": "https://finance.yahoo.com/news-sitemap.xml"
   },
   {
     "name": "Financial Times",
@@ -1539,7 +1539,7 @@ export const CLAIM_SEARCH_FEEDS: ClaimSearchFeed[] = [
   },
   {
     "name": "News24",
-    "url": "https://feeds.news24.com/articles/news24/TopStories/rss"
+    "url": "https://news.google.com/rss/search?q=site%3Awww.news24.com%20when%3A1d&hl=en-ZA&gl=ZA&ceid=ZA:en"
   },
   {
     "name": "Africanews",
@@ -1735,7 +1735,7 @@ export const CLAIM_SEARCH_FEEDS: ClaimSearchFeed[] = [
   },
   {
     "name": "Citizen TV",
-    "url": "https://citizen.digital/feed.xml"
+    "url": "https://news.google.com/rss/search?q=site%3Acitizen.digital%20when%3A7d&hl=en-KE&gl=KE&ceid=KE:en"
   },
   {
     "name": "Club of Mozambique",
@@ -2195,7 +2195,7 @@ export const CLAIM_SEARCH_FEEDS: ClaimSearchFeed[] = [
   },
   {
     "name": "The Citizen Tanzania",
-    "url": "https://www.thecitizen.co.tz/rss.xml"
+    "url": "https://www.thecitizen.co.tz/tanzania/rss.xml"
   },
   {
     "name": "The Financial Gazette",
@@ -2207,7 +2207,7 @@ export const CLAIM_SEARCH_FEEDS: ClaimSearchFeed[] = [
   },
   {
     "name": "The Monitor Uganda",
-    "url": "https://www.monitor.co.ug/rss.xml"
+    "url": "https://www.monitor.co.ug/uganda/rss.xml"
   },
   {
     "name": "The Namibian",
@@ -2595,7 +2595,7 @@ export const CLAIM_SEARCH_FEEDS: ClaimSearchFeed[] = [
   },
   {
     "name": "La Prensa",
-    "url": "https://www.prensa.com/arc/outboundfeeds/rss/?outputType=xml"
+    "url": "https://news.google.com/rss/search?q=site%3Awww.prensa.com%20when%3A7d&hl=es-419&gl=PA&ceid=PA:es-419"
   },
   {
     "name": "La Prensa Honduras",
@@ -3227,7 +3227,7 @@ export const CLAIM_SEARCH_FEEDS: ClaimSearchFeed[] = [
   },
   {
     "name": "Japan Wire by Kyodo News",
-    "url": "https://english.kyodonews.net/list/feed/rss4kyodonews-fzone"
+    "url": "https://news.google.com/rss/search?q=site%3Aenglish.kyodonews.net%20(Kyodo%20OR%20TOKYO)%20-%22press%20release%22%20-PRNewswire%20-%22Media%20OutReach%22%20-%22JCN%20Newswire%22%20-%22Business%20Wire%22%20when%3A7d&hl=en-US&gl=US&ceid=US:en"
   },
   {
     "name": "Khaosod English",
@@ -3243,7 +3243,7 @@ export const CLAIM_SEARCH_FEEDS: ClaimSearchFeed[] = [
   },
   {
     "name": "Korea Times",
-    "url": "https://feed.koreatimes.co.kr/k/allnews.xml"
+    "url": "https://news.google.com/rss/search?q=site%3Akoreatimes.co.kr%20when%3A7d&hl=en-US&gl=US&ceid=US:en"
   },
   {
     "name": "Kuensel",
@@ -3531,7 +3531,7 @@ export const CLAIM_SEARCH_FEEDS: ClaimSearchFeed[] = [
   },
   {
     "name": "Vietnam News",
-    "url": "https://vietnamnews.vn/rss/all-news.rss"
+    "url": "https://vietnamnews.vn/sitemap_news.xml"
   },
   {
     "name": "bdnews24",
@@ -3580,10 +3580,6 @@ export const CLAIM_SEARCH_FEEDS: ClaimSearchFeed[] = [
   {
     "name": "FPRI",
     "url": "https://news.google.com/rss/search?q=site:fpri.org+when:7d&hl=en-US&gl=US&ceid=US:en"
-  },
-  {
-    "name": "Jamestown",
-    "url": "https://jamestown.org/feed/"
   },
   {
     "name": "RAND",

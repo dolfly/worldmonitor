@@ -182,8 +182,8 @@
       "ccfiSource": "Шанхайская судоходная биржа",
       "comtradeSource": "ООН Comtrade, отчитывающаяся сторона 156",
       "sourceUnavailable": "Источник недоступен",
-      "policyUnavailable": "Official policy and enforcement events are currently unavailable.",
-      "policyPartial": "{{count}} official agencies are temporarily degraded.",
+      "policyUnavailable": "Недоступно",
+      "policyPartial": "Работает с перебоями: {{count}}",
       "status": {
         "loading": "Загрузка",
         "available": "Доступно",
@@ -692,7 +692,10 @@
       "searchAllIntel": "Искать во всех данных",
       "countryBrief": "Обзор страны",
       "oilEnergy": "Нефть и энергетика",
-      "popularSearches": "Популярные запросы"
+      "popularSearches": "Популярные запросы",
+      "historyUnavailable": "История заголовков недоступна. Остальные результаты по-прежнему видны.",
+      "historyLimited": "История заголовков доступна только за последние {{hours}} ч.",
+      "noPartialMatches": "В доступных результатах нет совпадений"
     },
     "signal": {
       "title": "РАЗВЕДЫВАТЕЛЬНОЕ ОБНАРУЖЕНИЕ",
@@ -1012,7 +1015,8 @@
       "flowVsNormal": "~{{current}} млн баррелей/сут ({{pct}}% от нормы {{baseline}} млн баррелей/сут)",
       "coverageTransits": "транзиты {{date}}",
       "coverageFlow": "поток {{date}}",
-      "coverageStatus": "статус {{date}}"
+      "coverageStatus": "статус {{date}}",
+      "noAisCoverage": "Нет покрытия AIS"
     },
     "tradePolicy": {
       "tariffs": "Тарифы",
@@ -1721,7 +1725,10 @@
       "tonePositive": "Позитивный",
       "overall": "Общее: {{tone}}",
       "signalTypesEvents": "{{types}} типов сигналов • {{events}} событий",
-      "newsSignals": "{{news}} новостей • {{signals}} сигналов",
+      "newsSignals_one": "{{news}} новостей • {{count}} сигнал",
+      "newsSignals_few": "{{news}} новостей • {{count}} сигнала",
+      "newsSignals_many": "{{news}} новостей • {{count}} сигналов",
+      "newsSignals_other": "{{news}} новостей • {{count}} сигналов",
       "sources_few": "{{count}} источника",
       "sources_many": "{{count}} источников",
       "provenanceTitle": "Происхождение охвата: количество полученных историй и отдельных источников, из которых была выбрана эта сводка",
@@ -2031,8 +2038,14 @@
       "none": "Нет недавних разведывательных обнаружений",
       "monitoring": "МОНИТОРИНГ",
       "scanning": "Сканирование корреляций и аномалий...",
-      "reviewRecommended": "{{count}} разведывательных обнаружений — рекомендуется проверка",
-      "count": "{{count}} разведывательное обнаружение",
+      "reviewRecommended_one": "{{count}} разведывательное обнаружение — рекомендуется проверка",
+      "reviewRecommended_few": "{{count}} разведывательных обнаружения — рекомендуется проверка",
+      "reviewRecommended_many": "{{count}} разведывательных обнаружений — рекомендуется проверка",
+      "reviewRecommended_other": "{{count}} разведывательных обнаружений — рекомендуется проверка",
+      "count_one": "{{count}} разведывательное обнаружение",
+      "count_few": "{{count}} разведывательных обнаружения",
+      "count_many": "{{count}} разведывательных обнаружений",
+      "count_other": "{{count}} разведывательных обнаружений",
       "detected": "{{count}} ОБНАРУЖЕНО",
       "critical": "{{count}} КРИТИЧЕСКИХ",
       "highPriority": "{{count}} ВЫСОКИЙ ПРИОРИТЕТ",
@@ -2258,7 +2271,10 @@
       "showMap": "Показать карту",
       "hideMap": "Скрыть карту",
       "clearTrails": "Очистить следы",
-      "locate": "Показать моё местоположение"
+      "locate": "Показать моё местоположение",
+      "aisNotice": "Позиции судов могут быть неполными или отсроченными. Не использовать для навигации, безопасности или соответствия требованиям.",
+      "aisNoCoverage": "Нет покрытия AIS: {{names}}",
+      "aisCredits": "Данные о судах:"
     },
     "mapLocate": {
       "locating": "Определение местоположения…",
@@ -4787,6 +4803,8 @@
   "common": {
     "loading": "Загрузка...",
     "error": "Ошибка",
+    "openFailed": "Не удалось открыть. Проверьте подключение и попробуйте ещё раз.",
+    "openFailedOther": "Не удалось открыть.",
     "noData": "Данные недоступны",
     "noDataAvailable": "Данные недоступны",
     "retrying": "Повторная попытка...",
@@ -4980,6 +4998,11 @@
       "tabbedComparison": "Табличное сравнение событий конфликтов по регионам"
     }
   },
+  "telegramReconnect": {
+    "label": "Уведомления в Telegram",
+    "message": "Уведомления Telegram приостановлены. Подтвердите чат в настройках уведомлений.",
+    "action": "Подключить Telegram заново"
+  },
   "connectivity": {
     "offlineCached": "Офлайн — отображаются кэшированные данные от {{freshness}}.",
     "offlineUnavailable": "Офлайн — прямые данные в данный момент недоступны.",
@@ -5058,7 +5081,7 @@
     "newTabOptionsHint": "Уже созданные вкладки не изменяются.",
     "useThisTabPanels": "Использовать панели этой вкладки",
     "useDefaultPanels": "Использовать панели по умолчанию",
-    "newTabPanelsNotSaved": "Не удалось сохранить. Браузер блокирует хранение данных сайта.",
+    "newTabPanelsNotSaved": "Не удалось сохранить. Разрешите сохранение данных сайта или освободите место в хранилище браузера и повторите попытку.",
     "team": "Команда",
     "teamDashboards": "Командные панели"
   },
@@ -5108,7 +5131,8 @@
     "resilienceMissing": "Устойчивость недоступна",
     "noEvents": "Для этой даты выбранные заголовки не записаны. Это не доказывает отсутствие событий.",
     "unlock90": "Откройте 90 дней с Pro",
-    "unlock365": "Откройте 365 дней с тарифом API"
+    "unlock365": "Откройте 365 дней с тарифом API",
+    "snapshotNoteWithTime": "Ежедневный снимок ({{time}} UTC) · текущий индекс нестабильности выше обновляется в течение дня."
   },
   "layerExplanation": {
     "labels": {
@@ -5546,7 +5570,7 @@
     "cancel": "Отмена",
     "saved": "Эта вкладка сфокусирована на {{countries}}.",
     "cleared": "Фокус очищен. Эта вкладка показывает весь мир.",
-    "notSaved": "Не удалось сохранить. Браузер блокирует хранилище сайта.",
+    "notSaved": "Не удалось сохранить. Разрешите сохранение данных сайта или освободите место в хранилище браузера и повторите попытку.",
     "plusNeighbours_one": "+ {{count}} сосед",
     "plusNeighbours_few": "+ {{count}} соседа",
     "plusNeighbours_many": "+ {{count}} соседей",
@@ -6388,5 +6412,10 @@
       "loadFailed": "Ошибка загрузки",
       "saveFailed": "Не удалось сохранить. Попробуйте ещё раз."
     }
+  },
+  "emailReconnect": {
+    "label": "Email-уведомления",
+    "message": "Email-уведомления приостановлены. Привяжите почту аккаунта в настройках уведомлений.",
+    "action": "Переподключить email"
   }
 }

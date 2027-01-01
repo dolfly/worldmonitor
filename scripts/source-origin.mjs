@@ -577,6 +577,7 @@ const HOST_ORIGINS = Object.freeze({
   'cryptoslate.com': 'US',
   'customer-api.wingbits.com': 'NO',
   'dailytrust.com': 'NG',
+  'data.fieldmaps.io': null,
   'databreaches.net': 'US',
   'decrypt.co': 'US',
   'dev.events': 'US',
@@ -850,6 +851,7 @@ const HOST_ORIGINS = Object.freeze({
   'www.nature.com': 'GB',
   'www.netlifystatus.com': 'US',
   'www.newscientist.com': 'GB',
+  'www.news24.com': 'ZA',
   'www.newyorkfed.org': 'US',
   'www.nfx.com': 'US',
   'www.northernminer.com': 'CA',
@@ -945,6 +947,8 @@ const HOST_ORIGINS = Object.freeze({
 // Provider-level overrides win when the host is a CDN, cloud, or shared
 // platform that would otherwise point at the wrong country.
 const PROVIDER_ORIGINS = Object.freeze({
+  // One bulletin is read through a US relay host, so the hosts alone disagree.
+  'India Meteorological Department': 'IN',
   'OpenStreetMap (via QLever)': null,
   'PNNL Global Data Center Environmental Footprint and Heat Island Dataset (451 Research by S&P Global)': 'US',
   'US Restricted Parties feed (Tensorust LLC)': 'US',

@@ -15,7 +15,7 @@ import {
   getCachedJson,
   setCachedJson,
   setCachedJsonIfAbsent,
-  getCachedJsonBatch,
+  getCachedJsonBatchByMget,
   readCachedJson,
   runRedisPipeline,
   runRedisTransaction,
@@ -23,12 +23,15 @@ import {
   isRedisConfigured,
   REDIS_PIPELINE_TIMEOUT_MS,
 } from '../../../_shared/redis';
+import { decodeFeedBody } from '../../../../api/_feed-charset.js';
 // @ts-expect-error — JS module, no declaration file
 import { captureSilentError } from '../../../../api/_sentry-edge.js';
+import { RSS_BROWSER_UA, rssHostExtraHeaders } from '../../../../scripts/shared/rss-host-headers.cjs';
 import { readBoundedResponsePrefix } from '../../../../api/mcp/bounded-body';
 import {
   classifyStaleSnapshot,
   filterRevokedUrls,
+  isAcceptableDigest,
   type RevocationRead,
   type StaleReason,
 } from './_lastgood';
@@ -56,8 +59,8 @@ import { markNoCacheResponse, setResponseHeader } from '../../../_shared/respons
 import { DigestLifecycle, type FeedRefreshOutcome, type RefreshStage } from './digest-lifecycle';
 import { getUsageScope } from '../../../_shared/usage';
 import { sha256Hex } from '../../../_shared/hash';
-import { CHROME_UA } from '../../../_shared/constants';
 import {
+  isLinkAggregatorFeed,
   isServerFeedReachableForLanguage,
   orderServerFeedEntries,
   VARIANT_FEEDS,
@@ -105,7 +108,7 @@ import { escapeRegExp } from '../../../../shared/country-headline-match';
 import COUNTRY_REGIONS from '../../../../scripts/shared/iso2-to-region.json';
 import { newsPublisherCoverageKey, newsPublisherReprintsKey, stripAttributionSuffix } from '../../../../shared/story-identity.js';
 // @ts-expect-error — JS module, no declaration file
-import { STORY_ALIAS_PUBLISH_SCRIPT } from '../../../../shared/story-alias-publish-script.mjs';
+import { STORY_ALIAS_PUBLISH_SCRIPT, STORY_ALIAS_SINGLETONS_SCRIPT } from '../../../../shared/story-alias-publish-script.mjs';
 import { decodeFeedEntry, encodeFeedEntry } from '../../../../scripts/shared/rss-feed-codec.mjs';
 import { RSS_FEED_RENEW_SCRIPT } from '../../../../shared/rss-feed-renew-script.mjs';
 import { classifyOpinion } from '../../../_shared/opinion-classifier.js';
@@ -154,7 +157,7 @@ import {
   DIGEST_ACCUMULATOR_TTL,
 } from '../../../_shared/cache-keys';
 import { getRelayBaseUrl, getRelayHeaders } from '../../../_shared/relay';
-import { writeHeadlineHistory } from './_headline-history';
+import { MAX_SOURCE_CHARS, writeHeadlineHistory } from './_headline-history';
 import diplomacyKeywordsData from '../../../../scripts/shared/diplomacy-keywords.json';
 import { normalizeFeedDateZone } from '../../../../shared/feed-date-zone.js';
 import { NEWS_LANGUAGES } from '../../../../src/shared/public-rpc-cache';
@@ -1143,41 +1146,14 @@ function responseValidators(resp: Response): FeedValidators | undefined {
 const RSS_MAX_BODY_BYTES = 5 * 1024 * 1024;
 const COMPLETE_FEED_ITEM_RE = /<\/(?:item|entry|url)>/i;
 
-/**
- * Decode a feed body in the charset it declares: the Content-Type charset,
- * else the XML prolog's encoding, else UTF-8. Folha de S.Paulo serves
- * ISO-8859-1 with a bare `text/xml`, so a fixed UTF-8 decode garbled every
- * accented title. An unknown label falls back to UTF-8.
- */
-export function decodeFeedBody(bytes: Uint8Array, contentType: string | null): string {
-  // A byte-order mark wins over any declaration, as in browsers. UTF-16 has
-  // no ASCII prolog to sniff, so the BOM is the only way to find it.
-  const bom = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 'utf-8'
-    : bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le'
-      : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be'
-        : null;
-  if (bom) return new TextDecoder(bom).decode(bytes);
-  let label = /charset\s*=\s*["']?([\w.:-]+)/i.exec(contentType ?? '')?.[1];
-  if (!label) {
-    // The prolog is ASCII in every encoding a feed declares, so a Latin-1
-    // read of the first bytes finds it without knowing the charset yet.
-    const head = new TextDecoder('latin1').decode(bytes.subarray(0, 256));
-    label = /^\s*<\?xml[^>]*\bencoding\s*=\s*["']([\w.:-]+)["']/i.exec(head)?.[1];
-  }
-  if (label) {
-    try {
-      return new TextDecoder(label).decode(bytes);
-    } catch {
-      // Unknown label: fall through to UTF-8.
-    }
-  }
-  return new TextDecoder().decode(bytes);
-}
-
 // A transport can leave fetch pending after abort. Stop waiting for headers
 // on the same signal as the body reader, and discard any late response.
 async function fetchRssHeaders(url: string, headers: HeadersInit, signal: AbortSignal): Promise<Response> {
-  const request = fetch(url, { headers, signal });
+  // Once headers arrive the bounded reader owns cancellation. Passing the
+  // deadline directly to fetch also errors its pending read on timeout.
+  const transport = new AbortController();
+  if (signal.aborted) transport.abort(signal.reason);
+  const request = fetch(url, { headers, signal: transport.signal });
   let onAbort: () => void;
   const aborted = new Promise<never>((_, reject) => {
     onAbort = () => reject(signal.reason);
@@ -1188,6 +1164,7 @@ async function fetchRssHeaders(url: string, headers: HeadersInit, signal: AbortS
     return await Promise.race([aborted, request]);
   } catch (error) {
     if (signal.aborted) {
+      transport.abort(signal.reason);
       void request.then(resp => resp.body?.cancel()).catch(() => {});
     }
     throw error;
@@ -1206,9 +1183,10 @@ async function fetchRssText(
 
   try {
     const headers: Record<string, string> = {
-      'User-Agent': CHROME_UA,
+      'User-Agent': RSS_BROWSER_UA,
       'Accept': 'application/rss+xml, application/xml, text/xml, */*',
       'Accept-Language': 'en-US,en;q=0.9',
+      ...rssHostExtraHeaders(new URL(url).hostname),
     };
     if (validators?.etag) headers['If-None-Match'] = validators.etag;
     if (validators?.lastModified) headers['If-Modified-Since'] = validators.lastModified;
@@ -1274,7 +1252,7 @@ async function fetchViaRelay(url: string, signal: AbortSignal, mark?: (stage: Re
     }
     mark?.('relay_body');
     const { bytes, truncated } = await readBoundedResponsePrefix(resp, RSS_MAX_BODY_BYTES, controller.signal);
-    const relayText = new TextDecoder().decode(bytes);
+    const relayText = decodeFeedBody(bytes, resp.headers.get('content-type'));
     // Relay can also return CF-challenge HTML if the relay's IP is
     // challenged — apply the same sniff to keep the cache clean.
     if (!looksLikeRssXml(relayText)) {
@@ -1431,9 +1409,10 @@ async function writeFeedParse(feed: ServerFeed, variant: string, result: ParseRe
     return entry;
   }
   const pool = { parsedAt: entry.parsedAt, items: countryItems };
+  const storedPool = process.env.RSS_FEED_COUNTRY_COMPRESSION === '1' ? encodeFeedEntry(pool) : pool;
   const countryKey = rssFeedCountryCacheKey(variant, feed.url);
   const commands = [
-    ['SET', countryKey, JSON.stringify(pool), 'EX', CACHE_TTL_COUNTRY_S],
+    ['SET', countryKey, JSON.stringify(storedPool), 'EX', CACHE_TTL_COUNTRY_S],
     ['SET', feedKey, JSON.stringify(storedFeed(entry)), 'EX', ttlSeconds],
   ];
   const results = await runRedisTransaction(commands);
@@ -2537,7 +2516,7 @@ function decodeXmlEntities(s: string): string {
 }
 
 /**
- * Validates a raw `getCachedJsonBatch` hit at the trust boundary before any
+ * Validates a raw `getCachedJsonBatchByMget` hit at the trust boundary before any
  * field reaches a typed `ParsedItem`. `level`/`category` on `ParsedItem` are
  * declared `string`/`ThreatLevel`-derived, but the cache is Redis-backed JSON
  * — an unrelated payload shape (stale schema, another feature's cache
@@ -2591,7 +2570,7 @@ async function enrichWithAiCache(items: ParsedItem[], lang = 'en'): Promise<void
     }
   }
 
-  const cached = await getCachedJsonBatch([...keyMap.keys(), ...scopedKeyMap.keys()]);
+  const cached = await getCachedJsonBatchByMget([...keyMap.keys(), ...scopedKeyMap.keys()]);
 
   for (const [key, relatedItems] of [...keyMap, ...scopedKeyMap]) {
     const hit = parseClassifyCacheHit(cached.get(key));
@@ -2798,6 +2777,8 @@ interface StoryTrack {
   label?: string;
 }
 
+type PreviousStoryTrack = Pick<StoryTrack, 'firstSeen' | 'mentionCount' | 'label'>;
+
 /**
  * Derive the wire lifecycle phase for a story appearing in THIS build cycle.
  *
@@ -2849,7 +2830,7 @@ function derivePhase(track: StoryTrack, nowMs: number = Date.now()): ProtoStoryP
 
 /**
  * Batch-read existing story:track hashes from Redis for a list of title hashes.
- * Returns a Map<titleHash, StoryTrack>. Missing entries are absent from the map.
+ * Missing entries are absent from the map.
  *
  * `unread`, when given, receives every hash whose row could not be read (no
  * time left, a failed pipeline, or a per-command error). Absent from the map
@@ -2860,17 +2841,13 @@ async function readStoryTracks(
   titleHashes: string[],
   deadlineAt = Number.POSITIVE_INFINITY,
   unread?: Set<string>,
-): Promise<Map<string, StoryTrack>> {
+  recordsLabelHistory = true,
+): Promise<Map<string, PreviousStoryTrack>> {
   if (titleHashes.length === 0) return new Map();
-  // currentScore and peakScore are deliberately NOT read here. derivePhase is
-  // the only consumer this handler ever had for them, and it no longer uses a
-  // score at all (#7081 no-go — see derivePhase). peakScore in particular never
-  // existed as a hash field: the peak lives in the story:peak:v1 ZSet, so the
-  // HMGET slot returned null on every sampled production row. Dropping both
-  // trims two fields from every per-story HMGET in the batch. The WRITE side is
-  // unchanged — buildStoryTrackHsetFields still persists currentScore, which
-  // scripts/seed-digest-notifications.mjs reads.
-  const fields = ['firstSeen', 'lastSeen', 'mentionCount', 'sourceCount', STORY_LABEL_FIELD];
+  // This cycle supplies lastSeen and the cluster's sourceCount. Adoption
+  // reads lastSeen separately to check freshness. See derivePhase for #7081.
+  const fields = ['firstSeen', 'mentionCount'];
+  if (recordsLabelHistory) fields.push(STORY_LABEL_FIELD);
   const commands = titleHashes.map(h => [
     'HMGET', STORY_TRACK_KEY(h), ...fields,
   ]);
@@ -2880,20 +2857,21 @@ async function readStoryTracks(
     return new Map();
   }
   const results = await runRedisPipeline(commands, false, timeoutMs);
-  const map = new Map<string, StoryTrack>();
+  const map = new Map<string, PreviousStoryTrack>();
   for (let i = 0; i < titleHashes.length; i++) {
-    if (results.length !== titleHashes.length || results[i]?.error) {
+    const vals = results[i]?.result;
+    if (results.length !== titleHashes.length || results[i]?.error || !Array.isArray(vals)) {
       unread?.add(titleHashes[i]!);
       continue;
     }
-    const vals = results[i]?.result as string[] | null;
-    if (!vals || !vals[0]) continue; // firstSeen missing → new story
+    // A truncated reply can still supply lifecycle data, but a missing
+    // label slot is not the explicit null Redis returns for an unset field.
+    if (vals.length < fields.length) unread?.add(titleHashes[i]!);
+    if (!vals[0]) continue; // firstSeen missing → new story
     map.set(titleHashes[i]!, {
-      firstSeen:    Number(vals[0]),
-      lastSeen:     Number(vals[1] ?? 0),
-      mentionCount: Number(vals[2] ?? 0),
-      sourceCount:  Number(vals[3] ?? 0),
-      ...(typeof vals[4] === 'string' && vals[4] !== '' ? { label: vals[4] } : {}),
+      firstSeen: Number(vals[0]),
+      mentionCount: Number(vals[1] ?? 0),
+      ...(recordsLabelHistory && typeof vals[2] === 'string' && vals[2] !== '' ? { label: vals[2] } : {}),
     });
   }
   return map;
@@ -2919,6 +2897,44 @@ function chunkRedisCommands(
     chunks.push(commands.slice(offset, offset + maxCommands));
   }
   return chunks;
+}
+
+// Build the entire plan before sending any EVAL. Even a late oversized
+// cohort must defer the whole publication. Keep the original group order.
+function storyAliasCommands(groups: Map<string, Set<string>>, token: string): Array<Array<string | number>> | null {
+  const commands: Array<Array<string | number>> = [];
+  const singletonKeys: string[] = [];
+  const canonicals: string[] = [];
+  function append(keys: string[], hashes: string[]): void {
+    commands.push([
+      'EVAL', hashes.length === 1 ? STORY_ALIAS_PUBLISH_SCRIPT : STORY_ALIAS_SINGLETONS_SCRIPT,
+      String(keys.length + 1), STORY_ALIAS_PUBLICATION_LOCK_KEY, ...keys, token, ...hashes, String(STORY_TTL),
+    ]);
+  }
+  function flushSingletons(): void {
+    // For a pair, sending the longer Lua script costs more bytes than two original EVALs.
+    if (singletonKeys.length >= 3) append(singletonKeys, canonicals);
+    else singletonKeys.forEach((key, i) => append([key], [canonicals[i]!]));
+    singletonKeys.length = 0;
+    canonicals.length = 0;
+  }
+  for (const [hash, memberHashes] of groups) {
+    if (memberHashes.size > MAX_REDIS_PIPELINE_COMMANDS) {
+      console.warn(`[digest] deferred ${memberHashes.size} story aliases for ${hash.slice(0, 12)}; group exceeds Redis transaction limit`);
+      return null;
+    }
+    const keys = [...memberHashes].map(STORY_ALIAS_KEY);
+    if (keys.length === 1) {
+      singletonKeys.push(keys[0]!);
+      canonicals.push(hash); // Adoption can make the target different from the member.
+      if (singletonKeys.length === 32) flushSingletons();
+    } else {
+      flushSingletons();
+      append(keys, [hash]);
+    }
+  }
+  flushSingletons();
+  return commands;
 }
 
 /**
@@ -2967,9 +2983,9 @@ function isCompleteRedisResult(result: unknown): result is { result: unknown } {
 /**
  * Read the alias and track state for one adoption pass.
  *
- * Each bounded chunk starts with one MULTI/EXEC call so the alias and
- * three-field member-track read for every hash come from the same Redis
- * snapshot. Distinct non-self alias targets are then read in a second bounded
+ * Each bounded chunk starts with one MULTI/EXEC call (one MGET for the aliases,
+ * then one three-field member-track read per hash) so both come from the same
+ * Redis snapshot. Distinct non-self alias targets are then read in a second bounded
  * MULTI/EXEC call, because their keys are not known until the aliases return.
  * The reader has one absolute deadline shared by all chunks. Each Redis call
  * is tightened to the remaining budget, so a short positive remainder can
@@ -3025,10 +3041,12 @@ async function readAdoptionState(
       return;
     }
 
+    // One MGET for the aliases, then one HMGET per member.
+    const expectedLength = chunk.length + 1;
     const adoptionResults = await runRedisTransaction([
-      ...chunk.map((h) => ['GET', STORY_ALIAS_KEY(h)]),
+      ['MGET', ...chunk.map((h) => STORY_ALIAS_KEY(h))],
       ...chunk.map((h) => ['HMGET', STORY_TRACK_KEY(h), 'firstSeen', 'lastSeen', 'anchorEligible']),
-    ], false, timeoutMs, measure('member', offset, chunk.length * 2, timeoutMs));
+    ], false, timeoutMs, measure('member', offset, expectedLength, timeoutMs));
 
     // A response that crossed the deadline is not a usable snapshot. Do this
     // check before applying either map so no half-read can influence adoption.
@@ -3040,7 +3058,6 @@ async function readAdoptionState(
       return;
     }
 
-    const expectedLength = chunk.length * 2;
     const complete = Array.isArray(adoptionResults)
       && adoptionResults.length === expectedLength
       && adoptionResults.every(isCompleteRedisResult);
@@ -3058,9 +3075,11 @@ async function readAdoptionState(
     // A successful Redis response can still contain an unexpected command
     // shape. Treat that as an unconfirmed chunk, not as a cache miss that is
     // safe to combine with other members in the same cluster.
-    const aliases = adoptionResults.slice(0, chunk.length);
-    const tracks = adoptionResults.slice(chunk.length);
-    const validShapes = aliases.every(({ result }) => result === null || typeof result === 'string')
+    const aliases = adoptionResults[0]!.result;
+    const tracks = adoptionResults.slice(1);
+    const validShapes = Array.isArray(aliases)
+      && aliases.length === chunk.length
+      && aliases.every((alias) => alias === null || typeof alias === 'string')
       && tracks.every(({ result }) => Array.isArray(result) && result.length >= 3);
     if (!validShapes) {
       console.warn('[digest] story adoption chunk returned invalid Redis value shapes');
@@ -3074,13 +3093,13 @@ async function readAdoptionState(
     // never becomes trusted merely because firstSeen is old.
     const trackRowByHash = new Map<string, unknown[]>();
     for (let i = 0; i < chunk.length; i++) {
-      const row = adoptionResults[chunk.length + i]!.result;
+      const row = tracks[i]!.result;
       trackRowByHash.set(chunk[i]!, row as unknown[]);
     }
 
     const nonSelfAliasByHash = new Map<string, string>();
     for (let i = 0; i < chunk.length; i++) {
-      const target = adoptionResults[i]!.result;
+      const target = (aliases as unknown[])[i];
       const row = trackRowByHash.get(chunk[i]!)!;
       // Self-aliases are useful only when their own track is fresh and
       // explicitly eligible. Non-self aliases are held until the target's own
@@ -3457,12 +3476,16 @@ async function listWholeFeedDigest(
       responseDeadlineAt,
       null,
     );
-    if (stale) return stale;
-    const revoked = await settleBeforeDeadline(
+    // A served durable snapshot already awaited this same revocation read.
+    const revoked = stale ? await revokedPromise : await settleBeforeDeadline(
       revokedPromise,
       responseDeadlineAt,
       { urls: new Set<string>(), readable: false },
     );
+    // Every degraded response is no-store. Distinguish active withdrawals
+    // so a browser cannot restore a richer, pre-filter copy on the next miss.
+    if (revoked.readable && revoked.urls.size > 0) setResponseHeader(ctx.request, 'X-Digest-Reset-Cache', '1');
+    if (stale) return stale;
     const isolate = serveIsolateFallback(lang, attempt.reason, attempt.at, revoked);
     if (isolate) return isolate;
     if (lang !== DEFAULT_DIGEST_LANG && revoked.readable) {
@@ -3541,6 +3564,7 @@ async function listWholeFeedDigest(
         120,
         {
           timeoutMs: DIGEST_RESPONSE_TIMEOUT_MS,
+          conditionalRead: variant === 'full' && lang === 'en' ? isAcceptableDigest : undefined,
           // The fetcher publishes attempt + sentinel atomically. Letting the
           // generic wrapper write its own sentinel first would detach identity.
           cacheFailures: false,
@@ -3804,7 +3828,7 @@ async function recordLabelPool(servable: readonly ParsedItem[], variant: string,
   await runRedisTransaction([['SET', labelPoolKey(variant, lang), JSON.stringify({ generatedAt: now, items }), 'EX', LABEL_POOL_TTL_SECONDS]], false, timeout);
 }
 
-const ALERT_POOL_WINDOW_MS = 6 * 60 * 60 * 1000;
+export const ALERT_POOL_WINDOW_MS = 6 * 60 * 60 * 1000;
 // Matches RELAY_RECENCY_MS in scripts/ais-relay.cjs: items inside the relay's
 // 15-minute recency gate always rank ahead of older items when allocating the
 // bounded pool slots under RELAY_GATES_READY=1.
@@ -4079,16 +4103,6 @@ function expectedPublisherHostsForItem(
   return [...hosts];
 }
 
-// Curated link aggregators: each item links to the submitted article on any
-// site, so only the URL shape is checked, never the publisher.
-// Their links are not publisher-verified, so they never get `linkVerified`
-// and the alert relay re-gates them.
-const LINK_AGGREGATOR_FEED_HOSTS = new Set(['news.ycombinator.com', 'hnrss.org', 'lobste.rs']);
-
-function isLinkAggregatorFeed(feed: Pick<ServerFeed, 'url'>): boolean {
-  return LINK_AGGREGATOR_FEED_HOSTS.has(feedPublisherHost(feed?.url));
-}
-
 // Persistence no longer has the feed object. Recover its host from the
 // server-owned registry, never from upstream item metadata. Build once so
 // each story lookup stays independent of the number of configured feeds.
@@ -4163,9 +4177,8 @@ function buildStoryTrackHsetFields(
   return [
     'lastSeen', nowStr,
     'currentScore', score,
-    // Canonical adoption may use firstSeen only when this server-derived
-    // eligibility stamp is present. Legacy rows without it fail closed.
-    'anchorEligible', anchorEligible ? '1' : '0',
+    // Only upgrade here. The writer initializes a missing stamp to 0 with HSETNX.
+    ...(anchorEligible ? ['anchorEligible', '1'] : []),
     'title', item.title,
     // #8398: never persist a link that fails the publisher gate (see
     // storyTrackLinkForPersist above — fail-closed, blank on rejection).
@@ -4247,7 +4260,7 @@ function groupByTitleHash(items: readonly ParsedItem[]): Map<string, ParsedItem[
 function storyLabelChanges(
   served: readonly ParsedItem[],
   servable: readonly ParsedItem[],
-  tracks: ReadonlyMap<string, StoryTrack>,
+  tracks: ReadonlyMap<string, PreviousStoryTrack>,
   now: number,
   unread: ReadonlySet<string> = new Set(),
 ): { labelByHash: Map<string, string>; labelChanges: LabelChange[]; labelCounts: LabelCounts } {
@@ -4320,12 +4333,17 @@ async function recordServedHeadlines(
   }
   try {
     const confirmed = await writeHeadlineHistory(
-      items.map((item) => ({
-        title: item.title,
-        source: item.source,
-        link: publisherGatedLink(item),
-        publishedAt: item.publishedAt,
-      })),
+      items.map((item) => {
+        const { publisherName } = resolveItemOrigin(item);
+        return {
+          title: item.title,
+          // The outlet a reader sees. The feed name stands in when no trusted publisher is
+          // known, or its name is longer than history stores, which would drop the headline.
+          source: publisherName && publisherName.length <= MAX_SOURCE_CHARS ? publisherName : item.source,
+          link: publisherGatedLink(item),
+          publishedAt: item.publishedAt,
+        };
+      }),
       variant,
       lang,
       Date.now(),
@@ -4428,11 +4446,13 @@ async function writeStoryTracking(
 
   const writtenHashes = new Set<string>();
   const aliasMembersByFinal = new Map<string, Set<string>>();
+  const nowStr = String(now);
   let trackingStopped = false;
   for (let batchStart = 0; batchStart < items.length; batchStart += STORY_BATCH_SIZE) {
     const batch = items.slice(batchStart, batchStart + STORY_BATCH_SIZE);
     const commands: Array<Array<string | number>> = [];
     const evidenceBatchCommands: Array<Array<string | number>> = [];
+    const evidenceIndexPairs: string[] = [];
 
     for (let i = 0; i < batch.length; i++) {
       const item = batch[i]!;
@@ -4441,45 +4461,30 @@ async function writeStoryTracking(
       const sourcesKey = STORY_SOURCES_KEY(hash);
       const peakKey = STORY_PEAK_KEY(hash);
       const score = item.importanceScore;
-      const nowStr = String(now);
       const ttl = STORY_TTL;
 
       if (!writtenHashes.has(hash)) {
         writtenHashes.add(hash);
         const representative = representativeByHash.get(hash) ?? item;
-        const hsetFieldsWithEligibility = buildStoryTrackHsetFields(
+        const anchorEligible = clusterAnchorEligibleByHash?.get(hash)
+          ?? displayedAnchorEligibleByHash.get(hash)
+          ?? false;
+        const hsetFields = buildStoryTrackHsetFields(
           representative,
           nowStr,
           representative.importanceScore,
-          clusterAnchorEligibleByHash?.get(hash)
-            ?? displayedAnchorEligibleByHash.get(hash)
-            ?? false,
+          anchorEligible,
         );
-        const anchorFieldAt = hsetFieldsWithEligibility.indexOf('anchorEligible');
-        const anchorEligible = anchorFieldAt >= 0
-          && hsetFieldsWithEligibility[anchorFieldAt + 1] === '1';
         const label = labelByHash?.get(hash);
         const corroboration = corroborationByHash?.get(hash);
-        const hsetFields = [
-          ...(anchorFieldAt >= 0
-            ? [
-              ...hsetFieldsWithEligibility.slice(0, anchorFieldAt),
-              ...hsetFieldsWithEligibility.slice(anchorFieldAt + 2),
-            ]
-            : hsetFieldsWithEligibility),
-          ...(label ? [STORY_LABEL_FIELD, label] : []),
-          ...(corroboration ? [STORY_CORROBORATION_FIELD(variant, lang), corroboration] : []),
-        ];
+        if (label) hsetFields.push(STORY_LABEL_FIELD, label);
+        if (corroboration) hsetFields.push(STORY_CORROBORATION_FIELD(variant, lang), corroboration);
         commands.push(
           ['HINCRBY', trackKey, 'mentionCount', '1'],
           ['HSET', trackKey, ...hsetFields],
-          // Eligibility is monotonic: an eligible mention upgrades the stamp,
-          // while an ineligible mention can initialize it to 0 without
-          // erasing a prior 1. Exactly one command handles the field, keeping
-          // every Redis request inside the hard command budget.
-          anchorEligible
-            ? ['HSET', trackKey, 'anchorEligible', '1']
-            : ['HSETNX', trackKey, 'anchorEligible', '0'],
+        );
+        if (!anchorEligible) commands.push(['HSETNX', trackKey, 'anchorEligible', '0']);
+        commands.push(
           ['HSETNX', trackKey, 'firstSeen', nowStr],
           ['EXPIRE', trackKey, ttl],
           ['ZADD', accKey, nowStr, hash],
@@ -4514,7 +4519,7 @@ async function writeStoryTracking(
               forecastEvidenceRecordKey(hash), evidenceMember, evidenceLink, FORECAST_EVIDENCE_TTL_S, now,
               evidenceLink ? '' : (representative.blankedLinkHost || forecastEvidenceLinkHost(representative.link)),
             ));
-            evidenceBatchCommands.push(['ZADD', FORECAST_EVIDENCE_KEY, nowStr, hash]);
+            evidenceIndexPairs.push(nowStr, hash);
             evidenceAttempted += 1;
           } else {
             // Counted, but NOT folded into evidenceWritesConfirmed: nothing was
@@ -4542,6 +4547,13 @@ async function writeStoryTracking(
         ['EXPIRE', sourcesKey, ttl],
         ['EXPIRE', peakKey, ttl],
       );
+    }
+
+    if (evidenceIndexPairs.length) {
+      // Plain ZADD lets the last transaction update both scores and records.
+      // MULTI does not roll back runtime errors: one failed ZADD can leave
+      // up to 80 records unindexed, so any command error blocks coverage.
+      evidenceBatchCommands.push(['ZADD', FORECAST_EVIDENCE_KEY, ...evidenceIndexPairs]);
     }
 
     // Tracking and evidence touch disjoint keyspaces and neither reads the
@@ -4619,32 +4631,10 @@ async function writeStoryTracking(
       if (!aliasLockAcquired) {
         console.warn('[digest] story alias publication lease unavailable; preserved live aliases');
       } else {
-        const aliasScriptCommands: Array<Array<string | number>> = [];
-        for (const [hash, memberHashes] of aliasMembersByFinal) {
-          if (memberHashes.size > MAX_REDIS_PIPELINE_COMMANDS) {
-            console.warn(
-              `[digest] deferred ${memberHashes.size} story aliases for ${hash.slice(0, 12)}; group exceeds Redis transaction limit`,
-            );
-            trackingWritesConfirmed = false;
-            break;
-          }
-          const aliasKeys = [...memberHashes].map(STORY_ALIAS_KEY);
-          aliasScriptCommands.push([
-            'EVAL',
-            STORY_ALIAS_PUBLISH_SCRIPT,
-            String(aliasKeys.length + 1),
-            STORY_ALIAS_PUBLICATION_LOCK_KEY,
-            ...aliasKeys,
-            aliasLockToken,
-            hash,
-            String(STORY_TTL),
-          ]);
-        }
-        if (trackingWritesConfirmed) {
-          // One EVAL is one bounded pipeline command even when the script writes
-          // a full alias group. Batch the independent, fenced group scripts so
-          // a high-cardinality digest cannot spend one network round-trip per
-          // story; each EVAL remains atomic on Redis.
+        const aliasScriptCommands = storyAliasCommands(aliasMembersByFinal, aliasLockToken);
+        if (!aliasScriptCommands) {
+          trackingWritesConfirmed = false;
+        } else {
           for (const aliasScriptChunk of chunkRedisCommands(aliasScriptCommands)) {
             const groupTimeoutMs = redisTimeoutForDeadline(deadlineAt);
             if (groupTimeoutMs === undefined) {
@@ -4655,7 +4645,7 @@ async function writeStoryTracking(
             const aliasResults = await runRedisPipeline(aliasScriptChunk, false, groupTimeoutMs);
             if (
               aliasResults.length !== aliasScriptChunk.length
-              || aliasResults.some((result) => result?.result !== 1)
+              || aliasResults.some((result) => result?.result !== 1 || result.error != null)
             ) {
               console.warn('[digest] story alias publication was not confirmed; stopped remaining groups');
               trackingWritesConfirmed = false;
@@ -5173,17 +5163,18 @@ async function buildDigest(
     // produce accurate, current StoryMeta without a second Redis round-trip.
     const uniqueHashes = [...new Set(titleHashes)];
     const unreadTracks = new Set<string>();
+    const recordsLabelHistory = variant === 'full' && lang === 'en';
     trace?.mark('tracks');
-    const storyTracks = await readStoryTracks(uniqueHashes, storyTrackingDeadlineAt, unreadTracks)
+    const storyTracks = await readStoryTracks(uniqueHashes, storyTrackingDeadlineAt, unreadTracks, recordsLabelHistory)
       .catch(() => {
         for (const hash of uniqueHashes) unreadTracks.add(hash);
-        return new Map<string, StoryTrack>();
+        return new Map<string, PreviousStoryTrack>();
       });
 
     // #9093 label history. Only full/en records it: the story:track row is
     // shared by every variant, and a variant that keeps fewer of a story's
     // feeds would flip the label back and forth.
-    const { labelByHash, labelChanges, labelCounts } = variant === 'full' && lang === 'en'
+    const { labelByHash, labelChanges, labelCounts } = recordsLabelHistory
       ? storyLabelChanges(allSliced, servableItems, storyTracks, now, unreadTracks)
       : { labelByHash: undefined, labelChanges: [], labelCounts: undefined };
     // #9213: every variant persists the verdict it served, for digest text.
@@ -5392,6 +5383,7 @@ export const __testing__ = {
   warmDepthFeeds,
   parseRssXml,
   isTrustedOriginAggregator,
+  isLinkAggregatorFeed,
   decodeXmlEntities,
   extractDescription,
   extractRawTagBody,

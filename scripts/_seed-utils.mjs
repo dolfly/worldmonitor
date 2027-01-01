@@ -446,10 +446,6 @@ async function redisSet(url, token, key, value, ttlSeconds) {
   return redisCommand(url, token, cmd);
 }
 
-async function redisDel(url, token, key) {
-  return redisCommand(url, token, ['DEL', key]);
-}
-
 // Upstash REST calls surface transient network issues through fetch/undici
 // errors rather than stable app-level error codes, so we normalize the common
 // timeout/reset/DNS variants here before deciding to skip a seed run.
@@ -664,7 +660,7 @@ export async function atomicPublish(canonicalKey, data, validateFn, ttlSeconds, 
   // Some seeds publish a cohort of source-health records that must succeed
   // before the canonical archive becomes visible. Keep that work outside the
   // Redis retry loop: the callback's own writes own their retry policy, and a
-  // failure must abort before the staging/canonical SET sequence begins.
+  // failure must abort before the canonical write.
   if (options.beforePublish) {
     await options.beforePublish(data);
   }
@@ -692,19 +688,8 @@ export async function atomicPublish(canonicalKey, data, validateFn, ttlSeconds, 
     throw new Error(`Payload too large: ${(payloadBytes / 1024 / 1024).toFixed(1)}MB > ${maxPayloadBytes / 1024 / 1024}MB limit`);
   }
 
-  // Retry the entire 3-call publish unit on transient Upstash failures.
-  // Pre-fix: a single timeout on the canonical SET would crash the whole
-  // seeder run and Railway just waited for the next cron tick (1h for
-  // seed-forecasts). On 2026-05-10 this exact failure mode produced a
-  // ~3h gap on forecasts + marketImplications. Wrapping the body means
-  // a transient 5xx/timeout retries automatically with exponential
-  // backoff. Permanent 4xx (auth, payload-too-large) get the
-  // `nonRetryable: true` flag from redisCommand and abort immediately.
-  //
-  // Each attempt re-stages with a fresh runId so a previous attempt's
-  // staging key (if it landed server-side but the response was lost)
-  // doesn't shadow the retry. The 5-min staging TTL cleans up any
-  // orphaned stagings naturally.
+  // A timeout can hide a committed write. Retry the same payload and let
+  // Redis check ownership again on every fenced attempt.
   return await withRetry(
     async () => {
       if (options.publishAtomically) {
@@ -720,20 +705,13 @@ export async function atomicPublish(canonicalKey, data, validateFn, ttlSeconds, 
         return { payloadBytes, recordCount: Array.isArray(data) ? data.length : null };
       }
 
-      const runId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      const stagingKey = `${canonicalKey}:staging:${runId}`;
-      // With a lock fence, the canonical SET runs inside Redis only while this
-      // run still holds the seed lock (SM-122).
       const canonicalCommand = options.lockFence
         ? fencedSetCommand(options.lockFence, canonicalKey, payload, ttlSeconds)
         : ttlSeconds
           ? ['SET', canonicalKey, payload, 'EX', ttlSeconds]
           : ['SET', canonicalKey, payload];
       if (maxPayloadBytes > MAX_PAYLOAD_BYTES) {
-        const requestBytes = Math.max(
-          Buffer.byteLength(JSON.stringify(canonicalCommand), 'utf8'),
-          Buffer.byteLength(JSON.stringify(['SET', stagingKey, payload, 'EX', 300]), 'utf8'),
-        );
+        const requestBytes = Buffer.byteLength(JSON.stringify(canonicalCommand), 'utf8');
         if (requestBytes > MAX_REDIS_REQUEST_BYTES) {
           const error = new Error(`Redis publish request too large: ${requestBytes} bytes > ${MAX_REDIS_REQUEST_BYTES}-byte limit`);
           error.nonRetryable = true;
@@ -741,29 +719,13 @@ export async function atomicPublish(canonicalKey, data, validateFn, ttlSeconds, 
         }
       }
 
-      // Write to staging key
-      await redisCommand(url, token, ['SET', stagingKey, payload, 'EX', 300]); // 5 min staging TTL
-
-      // Overwrite canonical key
       const canonicalReply = await redisCommand(url, token, canonicalCommand);
-      if (options.lockFence) {
-        try {
-          assertFenceReply(canonicalReply, options.lockFence.lockKey);
-        } catch (err) {
-          await redisDel(url, token, stagingKey).catch(() => {});
-          throw err;
-        }
-      }
-
-      // Cleanup staging
-      await redisDel(url, token, stagingKey).catch(() => {});
+      if (options.lockFence) assertFenceReply(canonicalReply, options.lockFence.lockKey);
 
       return { payloadBytes, recordCount: Array.isArray(data) ? data.length : null };
     },
     SEED_REDIS_RETRY_ATTEMPTS - 1,
     SEED_REDIS_RETRY_BASE_MS,
-          // cumulative wait between attempts. Plus per-attempt fetch time
-          // (15s timeout each) means total worst-case before propagating ≈ 48s.
   );
 }
 
@@ -1274,6 +1236,23 @@ export async function verifySeedKey(key) {
 }
 
 /**
+ * True when Redis holds exactly `expectedBytes` at `key`. Same timeout and
+ * retry ladder as verifySeedKey, without downloading the value.
+ */
+async function storedLengthMatches(key, expectedBytes) {
+  const { url, token } = getRedisCredentials();
+  const reply = await withRetry(
+    () => redisCommand(url, token, ['STRLEN', key], {
+      label: `Redis STRLEN ${key}`,
+      timeoutMs: SEED_VERIFY_COMMAND_TIMEOUT_MS,
+    }),
+    SEED_REDIS_RETRY_ATTEMPTS - 1,
+    SEED_REDIS_RETRY_BASE_MS,
+  );
+  return reply.result === expectedBytes;
+}
+
+/**
  * Invariant: `seed-meta:*` keys MUST be bare-shape `{fetchedAt, recordCount, ...}`.
  * Health + bundle runner + every legacy reader parses them as top-level.
  * Enveloping them turns every downstream read into `{_seed, data}` which breaks
@@ -1670,7 +1649,7 @@ export function curlFetch(
   url,
   proxyAuth,
   headers = {},
-  { exec = execFileSync, timeoutMs = 15_000 } = {},
+  { exec = execFileSync, timeoutMs = 15_000, maxBuffer } = {},
 ) {
   const curlTimeoutSeconds = Math.max(1, Math.ceil(timeoutMs / 1000));
   const args = ['-sS', '--compressed', '--max-time', String(curlTimeoutSeconds), '-L'];
@@ -1690,6 +1669,10 @@ export function curlFetch(
       encoding: 'utf8',
       timeout: timeoutMs + 5_000,
       stdio: ['pipe', 'pipe', 'pipe'],
+      // Node's execFileSync default is 1 MiB. Callers that download larger
+      // bodies (US HTS chapter notes are ~5 MB) must raise this or curl
+      // succeeds at HTTP 200 and then fails with ENOBUFS.
+      ...(Number.isFinite(maxBuffer) && maxBuffer > 0 ? { maxBuffer } : {}),
     });
   } catch (err) {
     // SECURITY: when curl itself exits non-zero (SSL_ERROR_SYSCALL, "CONNECT tunnel
@@ -3654,10 +3637,19 @@ export async function runSeed(domain, resource, canonicalKey, fetchFn, opts = {}
     });
 
     // Verify (best-effort: write already succeeded, don't fail the job on transient read issues)
+    // The first attempt compares the stored length with the bytes just published.
+    // Anything but an exact match (missing key, changed value, STRLEN refused)
+    // leaves the verdict to the full read. It proves length, not content. Only a
+    // plain object or array qualifies: null, Infinity or a toJSON result can store
+    // a matching length that readers unwrap to nothing.
+    const lengthProvesPublish = publishData !== null && typeof publishData === 'object'
+      && typeof publishData.toJSON !== 'function';
     let verified = false;
     for (let attempt = 0; attempt < SEED_VERIFY_ATTEMPTS; attempt++) {
       try {
-        verified = !!(await verifySeedKey(canonicalKey));
+        verified = attempt === 0 && lengthProvesPublish
+          ? await storedLengthMatches(canonicalKey, payloadBytes)
+          : !!(await verifySeedKey(canonicalKey));
         if (verified) break;
         if (attempt < SEED_VERIFY_ATTEMPTS - 1) {
           await new Promise(r => setTimeout(r, SEED_VERIFY_RETRY_DELAY_MS));

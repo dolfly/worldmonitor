@@ -176,6 +176,7 @@ import {
 export {
   MAX_LIVE_PULSE_SNAPSHOT_AGE_DAYS,
   livePulseSnapshotAgeDays,
+  resolveCommittedLivePulseSnapshotPath,
   resolveLatestLivePulseSnapshotPath,
 } from './check-crawlable-live-pulse.mjs';
 
@@ -908,7 +909,7 @@ function dataDownload(contentUrl, encodingFormat = 'application/json') {
 // these values to scripts/build-open-data-chokepoints.mjs.
 export const CHOKEPOINT_OPEN_DATA = Object.freeze({
   identifier: 'worldmonitor-chokepoint-status',
-  basePath: '/data/v1/chokepoints/',
+  basePath: '/data/v2/chokepoints/',
   licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
 });
 
@@ -1201,6 +1202,10 @@ function propertyValue(name, value) {
 }
 
 const OG_IMAGE_PATH = '/favico/og-image.png';
+// Lossless 360x189 copy of OG_IMAGE_PATH for the 120x63 page header, enough for
+// 3x screens. Regenerate it when that card changes:
+// sharp(card).resize(360, 189).webp({ lossless: true, effort: 6 })
+const HEADER_IMAGE_PATH = '/favico/brand-card-360.webp';
 const OG_IMAGE_ALT = 'World Monitor — real-time global intelligence dashboard with live markets, geopolitical data, and infrastructure monitoring';
 
 function escapeJsonScript(value) {
@@ -2154,7 +2159,7 @@ function probeGitFileLastmod(rootDir, relativePath) {
 // clocks stop inheriting whatever the freeze last committed. Relative paths
 // resolve against rootDir (production never passes this), absolute paths are
 // read as-is so tests can point at temp-dir snapshots. Omitting it preserves
-// the default newest committed snapshot. Injected pulses still need the
+// the default: the newest committed snapshot, or the fixture inside node:test. Injected pulses still need the
 // required sections and a capture date that agrees with any canonical filename.
 export async function loadCorpusData({
   rootDir = DEFAULT_ROOT,
@@ -2645,6 +2650,8 @@ function pageDocument({
   // `data-domains` list names the public host. Drop the tag in relative/custom
   // mode (production keeps it byte-for-byte, mirroring VITE_ANALYTICS_ENABLED).
   const umamiTag = normalizeBaseUrl(baseUrl) === DEFAULT_BASE_URL ? UMAMI_SCRIPT_TAG : '';
+  // A page with its own card (a research report's chart) shows that card.
+  const headerImage = ogImage === OG_IMAGE_PATH ? HEADER_IMAGE_PATH : ogImage;
   // Allow a single JSON-LD object or an array of sibling graphs (e.g. WebPage
   // + FAQPage + ItemList for AI-extractable use-case workflows — #7381).
   // Attach ImageObject to page-shaped graphs so multimodal crawlers see a
@@ -2804,7 +2811,7 @@ ${extraStyles}
   <body${bodyClass ? ` class="${escapeHtml(bodyClass)}"` : ''}>
     <header>
       <p class="brand-mark">
-        <img src="${escapeHtml(absoluteUrl(baseUrl, ogImage))}" alt="${escapeHtml(ogImageAlt)}" width="120" height="63" decoding="async" fetchpriority="low">
+        <img src="${escapeHtml(absoluteUrl(baseUrl, headerImage))}" alt="${escapeHtml(ogImageAlt)}" width="120" height="63" decoding="async" fetchpriority="low">
       </p>
       <nav aria-label="Primary">
 ${renderedNav}

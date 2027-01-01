@@ -36,6 +36,7 @@
  */
 
 import { loadCheckoutAttempt } from './checkout-attempt';
+import { CHECKOUT_ATTEMPT_PARAM } from '../../shared/checkout-attribution';
 import {
   CHECKOUT_RETURN_PARAM,
   CHECKOUT_RETURN_MARKER,
@@ -45,11 +46,22 @@ import {
 } from './checkout-return-url';
 import { applyProBannerEntitlementHint } from './pro-banner-policy';
 
+/**
+ * Which signal made a browser return count as a success. Reported with the
+ * entitlement timeout, because the URL is cleaned before anything can fail.
+ *   - 'provider-status' → Dodo IDs plus a success status
+ *   - 'success-marker'  → bare `?wm_checkout=success`
+ *   - 'saved-attempt'   → `?wm_checkout=return` with an attempt saved in this tab
+ *   - 'overlay-flag'    → legacy session flag, no URL signal
+ */
+export type CheckoutReturnTrigger = 'provider-status' | 'success-marker' | 'saved-attempt' | 'overlay-flag';
+
 export type CheckoutReturnResult =
   | { kind: 'none' }
-  | { kind: 'success'; source?: CheckoutReturnSource }
-  | { kind: 'pending' }
-  | { kind: 'failed'; rawStatus: string };
+  | { kind: 'success'; source: CheckoutReturnSource; trigger?: undefined }
+  | { kind: 'success'; source?: undefined; trigger: CheckoutReturnTrigger }
+  | { kind: 'pending'; missingAttempt?: true; unmatchedAttempt?: true }
+  | { kind: 'failed'; rawStatus: string; unmatchedAttempt?: true };
 
 /**
  * The routing outcome after page-level checkout signals are resolved — a closed
@@ -79,7 +91,7 @@ export function resolveCheckoutReturnRouting(
   if (result.kind === 'success') {
     return result.source === DESKTOP_CHECKOUT_SOURCE ? { kind: 'desktop' } : { kind: 'account' };
   }
-  if (result.kind === 'none' && overlayFlag) {
+  if (overlayFlag && (result.kind === 'none' || (result.kind === 'pending' && result.missingAttempt))) {
     return { kind: 'overlay' };
   }
   return { kind: 'none' };
@@ -118,6 +130,7 @@ export function handleCheckoutReturn(): CheckoutReturnResult {
   const status = params.get('status') ?? '';
   const wmMarker = params.get(CHECKOUT_RETURN_PARAM);
   const wmSource = params.get(CHECKOUT_SOURCE_PARAM);
+  const returnIds = params.getAll(CHECKOUT_ATTEMPT_PARAM);
 
   const hasDodoParams = Boolean(subscriptionId || paymentId);
   const hasAnyWmMarker = wmMarker !== null;
@@ -129,7 +142,7 @@ export function handleCheckoutReturn(): CheckoutReturnResult {
   // enter cleanup below when ANY wm_checkout value is present (even
   // unknown ones) so a garbage marker doesn't linger visible in the
   // URL across refreshes — the value just doesn't trigger success.
-  if (!hasDodoParams && !hasAnyWmMarker) {
+  if (!hasDodoParams && !hasAnyWmMarker && !returnIds.length) {
     return { kind: 'none' };
   }
 
@@ -146,12 +159,24 @@ export function handleCheckoutReturn(): CheckoutReturnResult {
     'license_key',
     CHECKOUT_RETURN_PARAM,
     CHECKOUT_SOURCE_PARAM,
+    CHECKOUT_ATTEMPT_PARAM,
   ];
   for (const key of paramsToRemove) {
     params.delete(key);
   }
   const cleanUrl = url.pathname + (params.toString() ? `?${params.toString()}` : '') + url.hash;
   window.history.replaceState({}, '', cleanUrl);
+
+  // A later checkout (even a failed request) can replace the tab's retry
+  // record. Never activate, retry, or clear that record for an older return.
+  const attempt = loadCheckoutAttempt();
+  const hostedReturn = hasWmReturn && !hasDodoParams && !status;
+  if (!isDesktopReturn && (hostedReturn || (hasDodoParams && status) || hasWmSuccess)
+    && (attempt || returnIds.length || (hasWmReturn && SUCCESS_STATUSES.has(status)))
+    && (!attempt?.buyerKey || !attempt.returnId || returnIds.length !== 1 || returnIds[0] !== attempt.returnId)) {
+    if (hasDodoParams && FAILED_STATUSES.has(status)) return { kind: 'failed', rawStatus: status, unmatchedAttempt: true };
+    return { kind: 'pending', unmatchedAttempt: true };
+  }
 
   // Priority ordering:
   //   1. Dodo status check only runs when Dodo ID params are present.
@@ -171,23 +196,24 @@ export function handleCheckoutReturn(): CheckoutReturnResult {
       if (!isDesktopReturn) markJustPaidProBannerHint();
       return isDesktopReturn
         ? { kind: 'success', source: DESKTOP_CHECKOUT_SOURCE }
-        : { kind: 'success' };
+        : { kind: 'success', trigger: 'provider-status' };
     }
     if (FAILED_STATUSES.has(status)) return { kind: 'failed', rawStatus: status };
     if (isUnsettledStatus(status)) return { kind: 'pending' };
   }
   if (hasWmSuccess) {
     markJustPaidProBannerHint();
-    return { kind: 'success' };
+    return { kind: 'success', trigger: 'success-marker' };
   }
-  if (!hasDodoParams && hasWmReturn && !status) {
+  if (hostedReturn) {
     if (isDesktopReturn) {
       return { kind: 'success', source: DESKTOP_CHECKOUT_SOURCE };
     }
-    if (loadCheckoutAttempt()) {
+    if (attempt) {
       markJustPaidProBannerHint();
-      return { kind: 'success' };
+      return { kind: 'success', trigger: 'saved-attempt' };
     }
+    if (!wmSource) return { kind: 'pending', missingAttempt: true };
   }
   if (hasDodoParams && status) return { kind: 'failed', rawStatus: status };
   return { kind: 'none' };

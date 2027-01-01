@@ -144,6 +144,102 @@ afterEach(() => {
   else process.env.CF_EDGE_PROOF_SECRET = ORIGINAL_CF_EDGE_PROOF_SECRET;
 });
 
+it('limits Axiom recovery to one real batch per cooldown and resumes on success', async t => {
+  // Isolate the sliding window from events sent in other tests.
+  const usage = await import(`../server/_shared/usage.ts?breaker=${Date.now()}`) as typeof import('../server/_shared/usage.ts');
+  process.env.USAGE_TELEMETRY = '1';
+  process.env.AXIOM_API_TOKEN = 'test-token';
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const windowMs = 5 * 60_000;
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const event = usage.buildUpstreamEvent({
+    requestId: 'test', customerId: null, route: '/mcp', tier: 0, provider: 'test',
+    operation: 'read', host: 'example.org', status: 200, durationMs: 1,
+    requestBytes: 0, responseBytes: 0, cacheStatus: 'miss',
+  });
+  const send = () => usage.sendToAxiom([event]);
+  const probe = Promise.withResolvers<Response>();
+  const stalled = Promise.withResolvers<Response>();
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    if (calls === 21) return probe.promise;
+    if (calls === 22) return stalled.promise;
+    return new Response(null, { status: calls <= 2 ? 503 : 200 });
+  };
+  for (let i = 0; i < 20; i++) await send();
+  assert.equal(usage.getTelemetryHealth(), 'degraded');
+  now += windowMs - 1;
+  await send();
+  assert.equal(calls, 20);
+  now++;
+  const pending = [send(), send(), send()];
+  assert.equal(calls, 21, 'only the first arrival tests delivery');
+  probe.resolve(new Response(null, { status: 503 }));
+  await Promise.all(pending);
+  now += windowMs - 1;
+  await send();
+  assert.equal(calls, 21, 'failed probe restarts the cooldown');
+  assert.equal(usage.getTelemetryHealth(), 'degraded');
+  now++;
+  const timed = send();
+  t.mock.timers.tick(1_500);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  stalled.resolve(new Response(null, { status: 200 }));
+  await timed;
+  assert.equal(usage.getTelemetryHealth(), 'degraded', 'a late success must not close the breaker');
+  now += windowMs;
+  await send();
+  assert.equal(usage.getTelemetryHealth(), 'ok');
+  await send();
+  assert.equal(calls, 24);
+});
+
+it('preserves five-minute failure ratio across high volume and bucket compaction', async t => {
+  const usage = await import(`../server/_shared/usage.ts?breaker-buckets=${Date.now()}`) as typeof import('../server/_shared/usage.ts');
+  process.env.USAGE_TELEMETRY = '1';
+  process.env.AXIOM_API_TOKEN = 'test-token';
+  let now = 1_800_000_000_000;
+  t.mock.method(Date, 'now', () => now);
+  const windowMs = 5 * 60_000;
+  const event = usage.buildUpstreamEvent({
+    requestId: 'test', customerId: null, route: '/mcp', tier: 0, provider: 'test',
+    operation: 'read', host: 'example.org', status: 200, durationMs: 1,
+    requestBytes: 0, responseBytes: 0, cacheStatus: 'miss',
+  });
+  let status = 200;
+  globalThis.fetch = async () => new Response(null, { status });
+
+  // 2,500 successes + 100 failures (~3.85% < 5%) within the same 5-minute window must stay closed.
+  for (let i = 0; i < 2500; i++) {
+    await usage.sendToAxiom([event]);
+  }
+  status = 503;
+  for (let i = 0; i < 100; i++) {
+    await usage.sendToAxiom([event]);
+  }
+  assert.equal(usage.getTelemetryHealth(), 'ok');
+
+  // Spread deliveries across 70 distinct seconds, then advance past the 5-minute window
+  // so old buckets expire and trigger array compaction without skewing future ratios.
+  status = 200;
+  for (let s = 0; s < 70; s++) {
+    now += 1000;
+    await usage.sendToAxiom([event]);
+  }
+  now += windowMs + 2000;
+
+  // Fresh window: 18 successes + 2 failures = 10% (> 5% with 20 samples) must trip.
+  status = 200;
+  for (let i = 0; i < 18; i++) await usage.sendToAxiom([event]);
+  status = 503;
+  await usage.sendToAxiom([event]);
+  assert.equal(usage.getTelemetryHealth(), 'ok');
+  await usage.sendToAxiom([event]);
+  assert.equal(usage.getTelemetryHealth(), 'degraded');
+});
+
 describe('gateway telemetry payload — widget credential', () => {
   it('omits the validated relay credential from the Axiom payload', async () => {
     const secret = 'synthetic-widget-relay-secret';

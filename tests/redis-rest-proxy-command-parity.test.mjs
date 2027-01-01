@@ -45,6 +45,7 @@ import {
   BACKFILL_META_IF_ACTIVE_SCRIPT,
 } from '../scripts/seed-military-bases.mjs';
 import { CABLE_HEALTH_REPAIR_SCRIPT } from '../shared/cable-health-repair-script.mjs';
+import { STORY_ALIAS_SINGLETONS_SCRIPT } from '../shared/story-alias-publish-script.mjs';
 import { COMPARE_AND_DELETE_SCRIPT } from '../shared/compare-and-delete-script.cjs';
 import { RESERVE_FREE_ACCOUNT_ALLOWANCE_SCRIPT } from '../shared/free-account-allowance-scripts.mjs';
 import { SEED_LOCK_RENEW_SCRIPT, SEED_LOCK_FENCED_SET_SCRIPT, SEED_LOCK_FENCED_PAIR_SCRIPT } from '../scripts/_seed-utils.mjs';
@@ -111,6 +112,15 @@ const accepts = (gate, args) => {
   }
 };
 
+it('accepts the health deadline script verbatim without allowing general fenced mutations', async () => {
+  const { __testing__: health } = await import('../api/health.js');
+  const gate = buildGate();
+  const [command] = health.fredRatesRolloutCommands(Date.now(), 'owner', 'production');
+  assert.deepEqual(gate.commandForExecution(command), command);
+  assert.equal(accepts(gate, ['EVAL', command[1] + ' ', ...command.slice(2)]), false);
+  assert.equal(accepts(gate, ['EVAL', health.HEALTH_VERDICT_MUTATION_SCRIPT, ...command.slice(2)]), false);
+});
+
 it('accepts the emitted digest delivery claim and rejects a modified script', async () => {
   const gate = buildGate();
   const claimed = await claimDigestDelivery('digest:last-sent:v1:user:full', null, async ([command]) => {
@@ -135,6 +145,14 @@ it('accepts the emitted history-cost command and rejects a modified script', asy
     },
   });
   assert.equal(checked, true);
+});
+
+it('accepts the header read the bundle freshness gate emits', () => {
+  const gate = buildGate();
+  assert.deepEqual(
+    gate.commandForExecution(['GETRANGE', 'fixture:data:v1', 0, 1023]),
+    ['GETRANGE', 'fixture:data:v1', '0', '1023'],
+  );
 });
 
 it('accepts the exact compare-and-delete script emitted by the Redis client', () => {
@@ -337,6 +355,14 @@ describe('redis-rest-proxy command gate', () => {
     assert.equal(accepts(gate, command), true);
     assert.deepEqual(Array.from(gate.commandForExecution(command)), command);
     assert.equal(accepts(gate, ['EVAL', `${SOURCE_RETRY_CLAIM_SCRIPT} `, '1', 'k']), false);
+  });
+
+  it('admits only the exact singleton alias script and preserves its keys and arguments', () => {
+    const gate = buildGate();
+    const command = ['EVAL', STORY_ALIAS_SINGLETONS_SCRIPT, '3', 'story:alias:publish-lock:v1',
+      'story:alias:v1:a', 'story:alias:v1:b', 'owner', 'other-a', 'other-b', '604800'];
+    assert.deepEqual(Array.from(gate.commandForExecution(command)), command);
+    assert.equal(accepts(gate, ['EVAL', STORY_ALIAS_SINGLETONS_SCRIPT + ' ', ...command.slice(2)]), false);
   });
 
   it('admits only the exact cable snapshot repair script', () => {
@@ -715,4 +741,20 @@ describe('Idempotency-Key lock release passes the proxy EVAL allowlist (#12705)'
     assert.match(source, /\['EVAL', COMPARE_AND_DELETE_SCRIPT, '1', redisKey, marker\]/);
     assert.equal(accepts(buildGate(), ['EVAL', COMPARE_AND_DELETE_SCRIPT, '1', 'idem:v1:x', 'marker']), true);
   });
+});
+
+it('pins the atomic notification claim-and-push script by exact bytes (#12785)', async () => {
+  const { default: dedup } = await import('../scripts/shared/notification-dedup.cjs');
+  const gate = buildGate();
+  assert.equal(gate.ALLOWED_EVAL_SCRIPTS.has(dedup.CLAIM_AND_PUSH_NOTIFICATION_SCRIPT), true);
+  assert.equal(
+    accepts(gate, ['EVAL', dedup.CLAIM_AND_PUSH_NOTIFICATION_SCRIPT, '2', 'wm:notif:scan-dedup:test', 'wm:events:queue', '{}', '1800', 'token']),
+    true,
+  );
+  assert.equal(
+    accepts(gate, ['EVAL', `${dedup.CLAIM_AND_PUSH_NOTIFICATION_SCRIPT} `, '2', 'wm:notif:scan-dedup:test', 'wm:events:queue', '{}', '1800', 'token']),
+    false,
+  );
+  const relaySrc = readFileSync(resolve(repoRoot, 'scripts/ais-relay.cjs'), 'utf8');
+  assert.match(relaySrc, /upstashEval\(\s*CLAIM_AND_PUSH_NOTIFICATION_SCRIPT,\s*\[dedupKey, 'wm:events:queue'\],/);
 });

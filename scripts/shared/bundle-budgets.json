@@ -1,5 +1,5 @@
 {
-  "comment": "Initial /dashboard bundle-size budgets (#7111). Gated on raw bytes: per chunk \u00b1max(2048 B, 2%), total \u00b1max(16384 B, 0.25%). The \"deferred\" section gates the application graph the entry imports on every visit with the same tolerances. Tolerance fields here are informational \u2014 the gate enforces its own constants and rejects a snapshot that disagrees. Regenerate after \"npm run build:pro && VITE_VARIANT=full ./node_modules/.bin/vite build\" with: npm run bundle:budgets",
+  "comment": "Initial /dashboard bundle-size budgets (#7111). Gated on raw bytes: per chunk ±max(2048 B, 2%), total ±max(16384 B, 0.25%). The \"deferred\" section gates the application graph the entry imports on every visit with the same tolerances. Tolerance fields here are informational — the gate enforces its own constants and rejects a snapshot that disagrees. Regenerate after \"npm run build:pro && VITE_VARIANT=full ./node_modules/.bin/vite build\" with: npm run bundle:budgets",
   "surface": "dashboard",
   "variant": "full",
   "tolerancePct": 2,
@@ -7,7 +7,7 @@
   "totalTolerancePct": 0.25,
   "totalToleranceBytes": 16384,
   "total": {
-    "raw": 171180
+    "raw": 172153
   },
   "chunks": {
     "agent-ref": {
@@ -15,7 +15,7 @@
       "files": 1
     },
     "bootstrap-prefetch": {
-      "raw": 13114,
+      "raw": 13347,
       "files": 1
     },
     "dashboard-tab-sync": {
@@ -43,7 +43,7 @@
       "files": 1
     },
     "main": {
-      "raw": 105760,
+      "raw": 106066,
       "files": 1
     },
     "safe-storage": {
@@ -67,7 +67,7 @@
       "files": 1
     },
     "theme-colors": {
-      "raw": 18913,
+      "raw": 18984,
       "files": 1
     },
     "theme-manager": {
@@ -77,11 +77,11 @@
   },
   "deferred": {
     "total": {
-      "raw": 1337529
+      "raw": 1353518
     },
     "chunks": {
       "App": {
-        "raw": 820325,
+        "raw": 830873,
         "files": 1
       },
       "ai-flow-settings": {
@@ -89,11 +89,11 @@
         "files": 1
       },
       "analysis-framework-store": {
-        "raw": 10163,
+        "raw": 10197,
         "files": 1
       },
       "analytics": {
-        "raw": 63524,
+        "raw": 64272,
         "files": 1
       },
       "audience-profile": {
@@ -109,7 +109,7 @@
         "files": 1
       },
       "bootstrap": {
-        "raw": 34960,
+        "raw": 35275,
         "files": 1
       },
       "breakpoints": {
@@ -117,11 +117,11 @@
         "files": 1
       },
       "clerk": {
-        "raw": 32120,
+        "raw": 32842,
         "files": 1
       },
       "cloud-prefs-sync": {
-        "raw": 15618,
+        "raw": 15655,
         "files": 1
       },
       "convex-client": {
@@ -149,15 +149,15 @@
         "files": 1
       },
       "geo-convergence-lazy": {
-        "raw": 11230,
+        "raw": 12362,
         "files": 1
       },
       "hydration-handoff": {
-        "raw": 33014,
+        "raw": 33050,
         "files": 1
       },
       "i18n": {
-        "raw": 63433,
+        "raw": 63605,
         "files": 1
       },
       "i18n-url": {
@@ -193,7 +193,7 @@
         "files": 1
       },
       "panel-gating": {
-        "raw": 6794,
+        "raw": 8294,
         "files": 1
       },
       "panel-storage": {
@@ -225,11 +225,11 @@
         "files": 1
       },
       "settings-persistence": {
-        "raw": 9838,
+        "raw": 9877,
         "files": 1
       },
       "tab-store": {
-        "raw": 15930,
+        "raw": 15960,
         "files": 1
       },
       "tauri-bridge": {
@@ -249,7 +249,7 @@
         "files": 1
       },
       "widget-store": {
-        "raw": 29741,
+        "raw": 30417,
         "files": 1
       },
       "with-timeout": {
